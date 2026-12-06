@@ -29,6 +29,12 @@ dev = [
     "pytest-xdist>=3.8.0",
 ]
 
+[tool.uv]
+# Security override: google-adk[extensions] 1.31.1 caps litellm <=1.82.6, which has
+# CRITICAL CVEs fixed in 1.84.0+ (CVE-2026-35030, CVE-2026-37004, CVE-2026-42208,
+# CVE-2026-49468). litellm 1.93.0 is the smallest release that supports Python 3.14.
+override-dependencies = ["litellm==1.93.0"]
+
 [tool.mypy]
 python_version = "3.14"
 explicit_package_bases = true
