@@ -291,6 +291,7 @@ async def test_spy_execute_on_frontend_called_exactly_once() -> None:
         spy.assert_called_once_with(
             tool_name="change_bgm",
             args={"track": 1},
+            function_call_id="spy_test_call",
         )
         assert result["success"] is True
 

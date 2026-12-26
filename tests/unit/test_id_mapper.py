@@ -12,7 +12,7 @@ This mapper provides a decoupled abstraction layer for ID conversion between
 ADK's event system and Vercel AI SDK's UI stream protocol.
 """
 
-from adk_stream_protocol.protocol.id_mapper import IDMapper
+from adk_stream_protocol.protocol.id_mapper import MAX_REMEMBERED_CALLS, IDMapper
 
 
 # ============================================================
@@ -119,7 +119,7 @@ def test_clear_removes_all_mappings() -> None:
 
 
 def test_multiple_registrations_same_tool_overwrites() -> None:
-    """Registering same tool_name multiple times should overwrite previous mapping."""
+    """Registering same tool_name multiple times should point to the newest call and keep old results."""
     # given
     mapper = IDMapper()
     mapper.register("change_bgm", "function-call-old")
@@ -129,7 +129,7 @@ def test_multiple_registrations_same_tool_overwrites() -> None:
 
     # then
     assert mapper.get_function_call_id("change_bgm") == "function-call-new"
-    assert mapper.resolve_tool_result("function-call-old") is None
+    assert mapper.resolve_tool_result("function-call-old") == "change_bgm"
     assert mapper.resolve_tool_result("function-call-new") == "change_bgm"
 
 
@@ -180,3 +180,18 @@ def test_confirmation_id_should_be_registered_separately() -> None:
         f"Confirmation tool should use its own ID, not original tool's ID. "
         f"This bug causes confirmation Future to overwrite original Future."
     )
+
+
+def test_old_calls_are_forgotten() -> None:
+    """The mapper lives as long as the server, so it should not keep every call."""
+    # given
+    mapper = IDMapper()
+
+    # when
+    for number in range(MAX_REMEMBERED_CALLS + 1):
+        mapper.register("change_bgm", f"call-{number}")
+
+    # then
+    assert mapper.resolve_tool_result("call-0") is None
+    assert mapper.resolve_tool_result("call-1") == "change_bgm"
+    assert mapper.resolve_tool_result(f"call-{MAX_REMEMBERED_CALLS}") == "change_bgm"

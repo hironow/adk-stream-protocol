@@ -84,6 +84,7 @@ class FrontendToolDelegate:
         tool_name: str,
         args: dict[str, Any],
         original_context: dict[str, Any] | None = None,
+        function_call_id: str | None = None,
     ) -> Result[dict[str, Any], str]:
         """
         Delegate tool execution to frontend and await result.
@@ -92,18 +93,16 @@ class FrontendToolDelegate:
             tool_name: Name of the tool to execute (may be intercepted tool name)
             args: Tool arguments
             original_context: Original function_call context (for intercepted tools)
+            function_call_id: The ADK function_call.id of this call. Without it, the last
+                registered call of the tool is used, which is wrong for parallel calls.
 
         Returns:
             Ok(result dict) if execution succeeds, Error(str) if execution fails
         """
-        # Resolve function_call.id using ID mapper
-        # If not found, use fallback for testing
-        resolved_id = self._id_mapper.get_function_call_id(tool_name, original_context)
+        if function_call_id is None:
+            function_call_id = self._id_mapper.get_function_call_id(tool_name, original_context)
 
-        if resolved_id:
-            function_call_id = resolved_id
-        else:
-            # failed to resolve ID
+        if not function_call_id:
             return Error(f"Function call ID not found for tool: {tool_name}")
 
         # SSE Mode Pattern A: Check if result was pre-resolved (arrived before Future creation)

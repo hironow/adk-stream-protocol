@@ -369,6 +369,7 @@ async def change_bgm(track: int, tool_context: ToolContext | None = None) -> dic
             result_or_error = await delegate.execute_on_frontend(
                 tool_name="change_bgm",
                 args={"track": track},
+                function_call_id=tool_context.function_call_id,
             )
             match result_or_error:
                 case Ok(result):
@@ -390,7 +391,7 @@ async def change_bgm(track: int, tool_context: ToolContext | None = None) -> dic
     }
 
 
-async def execute_get_location(session_id: str) -> dict[str, Any]:
+async def execute_get_location(session_id: str, function_call_id: str | None) -> dict[str, Any]:
     """
     Execute location retrieval logic via frontend delegation (separated for reuse in BIDI mode).
 
@@ -401,13 +402,13 @@ async def execute_get_location(session_id: str) -> dict[str, Any]:
 
     Args:
         session_id: Session ID to get the frontend delegate
+        function_call_id: ADK function_call.id of this call
 
     Returns:
         User's location information from browser Geolocation API
     """
     # Delegate execution to frontend and await result
     # Note: Gets delegate from global registry using session_id
-    # ID resolution is handled automatically by execute_on_frontend via id_mapper
     delegate = get_delegate(session_id)
     logger.info(f"[get_location] delegate={delegate} (session_id={session_id})")
 
@@ -420,6 +421,7 @@ async def execute_get_location(session_id: str) -> dict[str, Any]:
     result_or_error = await delegate.execute_on_frontend(
         tool_name="get_location",
         args={},
+        function_call_id=function_call_id,
     )
     match result_or_error:
         case Ok(result):
@@ -492,7 +494,7 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
 
             if approval_result.get("approved"):
                 logger.info("[get_location] ✅ APPROVED - executing frontend delegation")
-                return await execute_get_location(tool_context.session.id)
+                return await execute_get_location(tool_context.session.id, tool_call_id)
             else:
                 logger.info("[get_location] ❌ DENIED - rejecting location access")
                 return {
@@ -511,4 +513,4 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
     # SSE mode: ADK handles confirmation automatically via require_confirmation=True
     # Execute frontend delegation directly (ADK has already handled approval)
     logger.info("[get_location] SSE mode - executing frontend delegation")
-    return await execute_get_location(tool_context.session.id)
+    return await execute_get_location(tool_context.session.id, tool_context.function_call_id)

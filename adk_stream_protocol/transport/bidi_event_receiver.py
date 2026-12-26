@@ -416,7 +416,7 @@ class BidiEventReceiver:
         logger.info("=" * 80)
 
         # Execute tool logic
-        result = await self._execute_legacy_tool(tool_name, tool_args, approved)
+        result = await self._execute_legacy_tool(tool_call_id, tool_name, tool_args, approved)
         logger.info(f"[BIDI-APPROVAL] Execution result: {result}")
 
         # Send FunctionResponse to ADK
@@ -428,12 +428,13 @@ class BidiEventReceiver:
         logger.info(f"[BIDI-APPROVAL] Cleaned up mappings for {tool_call_id}")
 
     async def _execute_legacy_tool(
-        self, tool_name: str, tool_args: dict[str, Any], approved: bool
+        self, tool_call_id: str, tool_name: str, tool_args: dict[str, Any], approved: bool
     ) -> dict[str, Any]:
         """
         Execute tool logic for Legacy Approval Mode.
 
         Args:
+            tool_call_id: Original tool call ID
             tool_name: Name of the tool to execute
             tool_args: Arguments for the tool
             approved: Whether user approved the tool execution
@@ -449,7 +450,7 @@ class BidiEventReceiver:
         if tool_name == "process_payment":
             return execute_process_payment(**tool_args)
         elif tool_name == "get_location":
-            return await execute_get_location(self._session.id)
+            return await execute_get_location(self._session.id, tool_call_id)
         else:
             logger.error(f"[BIDI-APPROVAL] Unknown tool name: {tool_name}")
             return {"success": False, "error": f"Unknown tool: {tool_name}"}

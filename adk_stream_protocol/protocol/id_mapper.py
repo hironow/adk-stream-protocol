@@ -34,6 +34,10 @@ from typing import Any
 from loguru import logger
 
 
+# Far more calls than can wait for a result at the same time
+MAX_REMEMBERED_CALLS = 1000
+
+
 class IDMapper:
     """
     Manages bidirectional ID mapping between ADK and Vercel AI SDK v6.
@@ -47,7 +51,7 @@ class IDMapper:
         # Forward lookup: tool_name → function_call.id
         self._tool_name_to_id: dict[str, str] = {}
 
-        # Reverse lookup: function_call.id → tool_name
+        # Reverse lookup: function_call.id → tool_name, oldest call first
         self._id_to_tool_name: dict[str, str] = {}
 
     def register(self, tool_name: str, function_call_id: str) -> None:
@@ -62,18 +66,13 @@ class IDMapper:
             function_call_id: Vercel AI SDK function_call.id (e.g., "function-call-123")
 
         Note:
-            If tool_name is already registered, the old mapping will be overwritten
-            and the reverse lookup will be updated accordingly.
+            If tool_name is already registered, the forward lookup returns the new ID.
+            The reverse lookup keeps the old ID, because its result can still arrive.
         """
-        # Clean up old mapping if tool_name was previously registered
-        if tool_name in self._tool_name_to_id:
-            old_id = self._tool_name_to_id[tool_name]
-            if old_id in self._id_to_tool_name:
-                del self._id_to_tool_name[old_id]
-
-        # Register new mapping (bidirectional)
         self._tool_name_to_id[tool_name] = function_call_id
         self._id_to_tool_name[function_call_id] = tool_name
+        if len(self._id_to_tool_name) > MAX_REMEMBERED_CALLS:
+            del self._id_to_tool_name[next(iter(self._id_to_tool_name))]
 
         logger.debug(f"[IDMapper] Registered: {tool_name} → {function_call_id}")
 

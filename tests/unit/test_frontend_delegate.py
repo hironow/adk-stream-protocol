@@ -295,6 +295,7 @@ async def test_change_bgm_delegate_call_count_spy() -> None:
         spy.assert_called_once_with(
             tool_name="change_bgm",
             args={"track": 0},
+            function_call_id="call_spy_test",
         )
 
         # Verify result
@@ -443,6 +444,7 @@ async def test_get_location_delegate_call_count_spy() -> None:
         spy.assert_called_once_with(
             tool_name="get_location",
             args={},
+            function_call_id="call_location_spy",
         )
 
         # Verify result
