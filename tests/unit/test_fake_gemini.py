@@ -64,6 +64,16 @@ def calls(content: types.Content | None) -> list[tuple[str | None, dict[str, Any
             "Process a payment of $100 to Alice",
             [("process_payment", {"amount": 100, "recipient": "Alice", "currency": "USD"})],
         ),
+        (
+            'mcp_save_note {"text": "milk", "tags": {"shop": 1}} and mcp_list_notes {}',
+            [
+                ("mcp_save_note", {"text": "milk", "tags": {"shop": 1}}),
+                ("mcp_list_notes", {}),
+            ],
+        ),
+        ("What does mcp_save_note do?", []),
+        ('mcp_save_note {"text": ', []),
+        ("mcp_save_note {milk} mcp_list_notes {}", [("mcp_list_notes", {})]),
     ],
 )
 async def test_sse_answer_calls_the_tools_that_the_user_asked_for(

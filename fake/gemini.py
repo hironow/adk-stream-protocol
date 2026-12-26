@@ -153,6 +153,11 @@ def _requested_calls(text: str) -> list[types.FunctionCall]:
         calls.append(("change_bgm", {"track": int(track[1])}))
     if re.search(r"現在地|my location|where am I", text, re.IGNORECASE):
         calls.append(("get_location", {}))
+    # A tool of a remote MCP server: its name, then its arguments as JSON
+    for remote in re.finditer(r"(mcp_\w+) (?=\{)", text):
+        with contextlib.suppress(json.JSONDecodeError):  # then it is only text
+            arguments, _ = json.JSONDecoder().raw_decode(text, remote.end())
+            calls.append((remote[1], arguments))
     return [types.FunctionCall(name=name, args=args) for name, args in calls]
 
 
