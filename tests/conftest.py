@@ -28,6 +28,7 @@ os.environ.pop("ADK_BIDI_MODEL", None)
 
 # No test calls the weather service either, and none writes to the sessions of a local run
 os.environ["OPENWEATHERMAP_API_KEY"] = ""  # not removed: the server reads .env.local again
+os.environ["MCP_SERVER_URL"] = ""  # a real server would run the calls that a test approves
 _session_folder = tempfile.TemporaryDirectory(prefix="adk-sessions-")
 os.environ["ADK_SESSION_DB_PATH"] = str(Path(_session_folder.name) / "sessions.db")
 
