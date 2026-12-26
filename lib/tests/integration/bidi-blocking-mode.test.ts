@@ -26,6 +26,11 @@ import type { UIMessageChunkFromAISDKv6 } from "../../utils";
 
 // Mock WebSocket for controlled testing
 class MockWebSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+
   public onopen: (() => void) | null = null;
   public onmessage: ((event: { data: string }) => void) | null = null;
   public onerror: ((error: Event) => void) | null = null;
@@ -255,6 +260,110 @@ describe("BIDI Blocking Mode: Controller Lifecycle", () => {
 
     // Cleanup
     transport._close();
+  });
+
+  describe("what arrives after an approval request closed the stream", () => {
+    const event = (type: string, extra = {}) =>
+      `data: ${JSON.stringify({ type, ...extra })}\n\n`;
+    const request = (id: string) => [
+      event("tool-input-available", { toolCallId: id }),
+      event("tool-approval-request", {
+        toolCallId: id,
+        approvalId: `ask-${id}`,
+      }),
+      event("finish-step"),
+    ];
+    const seen = (stream: ReadableStream<UIMessageChunkFromAISDKv6>) =>
+      Array.fromAsync(stream, (chunk) =>
+        "toolCallId" in chunk
+          ? `${chunk.type} ${chunk.toolCallId}`
+          : chunk.type,
+      );
+
+    const seenRequest = (id: string) => [
+      `tool-input-available ${id}`,
+      `tool-approval-request ${id}`,
+      "finish-step",
+    ];
+
+    async function open() {
+      const transport = new WebSocketChatTransport({
+        url: "ws://localhost:8000/live",
+        timeout: 1000,
+      });
+      const send = () =>
+        transport.sendMessages({
+          trigger: "submit-message",
+          chatId: "chat-1",
+          messageId: "msg-1",
+          messages: [{ id: "1", role: "user", parts: [] }],
+          abortSignal: undefined,
+        });
+      const first = await send();
+      await vi.waitFor(() => expect(mockWs?.sentMessages).toHaveLength(1));
+      const receive = (events: string[]) => {
+        for (const data of events) mockWs?.simulateMessage(data);
+      };
+      return { transport, send, first, receive };
+    }
+
+    it("goes to the next stream, one approval request at a time", async () => {
+      // given
+      const { transport, send, first, receive } = await open();
+
+      // when
+      receive([...request("a"), ...request("b"), ...request("c")]);
+      const second = await send();
+      receive([event("tool-output-available", { toolCallId: "a" })]);
+      const third = await send();
+      const fourth = await send();
+      receive([event("text-start", { id: "t" }), "data: [DONE]\n\n"]);
+
+      // then
+      expect(await seen(first)).toEqual(seenRequest("a"));
+      expect(await seen(second)).toEqual(seenRequest("b"));
+      expect(await seen(third)).toEqual(seenRequest("c"));
+      expect(await seen(fourth)).toEqual([
+        "tool-output-available a",
+        "text-start",
+      ]);
+      transport._close();
+    });
+
+    it("does not end the next stream before the answer", async () => {
+      // given
+      const { transport, send, first, receive } = await open();
+
+      // when
+      receive([...request("a"), event("finish"), "data: [DONE]\n\n"]);
+      const second = await send();
+      receive([
+        event("tool-output-available", { toolCallId: "a" }),
+        event("finish"),
+        "data: [DONE]\n\n",
+      ]);
+
+      // then
+      expect(await seen(first)).toEqual(seenRequest("a"));
+      expect(await seen(second)).toEqual(["tool-output-available a", "finish"]);
+      transport._close();
+    });
+
+    it("is dropped with the connection that it came from", async () => {
+      // given
+      const { transport, send, receive } = await open();
+      receive([...request("a"), ...request("b")]);
+
+      // when
+      mockWs?.close();
+      const second = await send();
+      await vi.waitFor(() => expect(mockWs?.sentMessages).toHaveLength(1));
+      receive([event("text-start", { id: "t" }), "data: [DONE]\n\n"]);
+
+      // then
+      expect(await seen(second)).toEqual(["text-start"]);
+      transport._close();
+    });
   });
 
   it("should handle multiple [DONE] markers correctly (only first counts)", async () => {

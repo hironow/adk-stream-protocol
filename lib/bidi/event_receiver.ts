@@ -90,6 +90,8 @@ export interface EventReceiverConfig {
 export class EventReceiver {
   private doneReceived = false;
   private waitingForFinishStepAfterApproval = false; // Flag for BIDI BLOCKING pattern (ADR 0011)
+  /** What came after an approval request closed the stream; undefined while the stream is open */
+  private heldMessages: string[] | undefined;
   // Counter for received audio chunks, used for logging/debugging stream completion statistics
   private audioChunkIndex = 0;
   private pcmBuffer: Int16Array[] = [];
@@ -133,9 +135,21 @@ export class EventReceiver {
   public reset(): void {
     this.doneReceived = false;
     this.waitingForFinishStepAfterApproval = false;
+    this.heldMessages = undefined;
     this.audioChunkIndex = 0;
     this.pcmBuffer = [];
     // this.currentController = null;
+  }
+
+  /**
+   * Start a new stream on the same connection, with what came since the last one was closed
+   */
+  public startNextStream(
+    controller: ReadableStreamDefaultController<UIMessageChunkFromAISDKv6>,
+  ): void {
+    const held = this.heldMessages ?? [];
+    this.reset();
+    for (const data of held) this.handleMessage(data, controller);
   }
 
   /**
@@ -208,6 +222,13 @@ export class EventReceiver {
     // Debug logging for ALL events with recipient info
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
     const eventType = (chunk as any).type;
+
+    if (this.heldMessages && eventType !== "data-pcm") {
+      // A model can end its turn right after a tool call: that would end the next stream too early
+      if (eventType !== "finish") this.heldMessages.push(data);
+      return;
+    }
+
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
     const _toolName = (chunk as any).toolName;
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
@@ -279,6 +300,7 @@ export class EventReceiver {
       // CRITICAL: Mark stream as done so transport creates new controller for approval response
       // Without this flag, transport reuses the closed controller and backend responses are lost
       this.doneReceived = true;
+      this.heldMessages = [];
 
       // Reset flag
       this.waitingForFinishStepAfterApproval = false;

@@ -429,8 +429,7 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
               // Save new controller reference (P4-T10)
               this.currentController = controller;
 
-              // Reset EventReceiver state for new stream (Session 7)
-              this.eventReceiver.reset();
+              this.eventReceiver.startNextStream(controller);
             } else {
               // BIDI Blocking Mode: Stream still active (no [DONE] yet)
               // Reuse existing controller for approval/tool-output
