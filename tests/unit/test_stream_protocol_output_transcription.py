@@ -263,6 +263,36 @@ class TestOutputTranscriptionRealResponse:
         )
 
     @pytest.mark.asyncio
+    async def test_text_of_a_later_answer_is_sent_once(self):
+        """ADK sends the words one by one and then all of them again, for each answer."""
+        # given
+        converter = StreamProtocolConverter()
+        chunks = [
+            ("It is ", False),
+            ("sunny.", False),
+            ("It is sunny.", True),
+            ("You are ", False),
+            ("welcome.", False),
+            ("You are welcome.", True),
+        ]
+
+        # when
+        events = [
+            parse_sse_event(sse)
+            for text, finished in chunks
+            async for sse in converter._convert_event(
+                create_custom_event(output_transcription=MockTranscription(text, finished))
+            )
+        ]
+
+        # then
+        assert [event.get("delta", event["type"]) for event in events] == [
+            "start",
+            *("text-start", "It is ", "sunny.", "text-end"),
+            *("text-start", "You are ", "welcome.", "text-end"),
+        ]
+
+    @pytest.mark.asyncio
     async def test_no_output_transcription(self):
         """
         Test that Events without output_transcription don't produce text events.

@@ -563,6 +563,7 @@ class StreamProtocolConverter:
             if not self._output_text_block_started:
                 self._output_text_block_id = f"{self.message_id}_output_text"
                 self._output_text_block_started = True
+                self._output_transcription_accumulated = ""
                 events.append(
                     self.format_sse_event({"type": "text-start", "id": self._output_text_block_id})
                 )
