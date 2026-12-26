@@ -530,16 +530,53 @@ def count_done_markers(raw_events: list[str]) -> int:
     return sum(1 for event in raw_events if "[DONE]" in event)
 
 
-def normalize_event(event_str: str) -> str:
+def result_after_approval(
+    events_before: list[str], events_after: list[str], tool_call_id: str
+) -> dict[str, Any]:
+    """
+    Get the result of a tool call that needs an approval, and check that it is the only one.
+
+    Args:
+        events_before: Raw SSE-format events received before the approval was sent
+        events_after: Raw SSE-format events received after the approval was sent
+        tool_call_id: The ID of the tool call, compared as a whole
+
+    Returns:
+        The parsed tool-output-available or tool-output-error event of this call
+    """
+
+    def results(raw_events: list[str]) -> list[dict[str, Any]]:
+        events = [
+            json.loads(event[len("data: ") :])
+            for event in raw_events
+            if event.startswith("data: ") and "[DONE]" not in event
+        ]
+        return [
+            event
+            for event in events
+            if event["type"] in ("tool-output-available", "tool-output-error")
+            and event["toolCallId"] == tool_call_id
+        ]
+
+    early = results(events_before)
+    assert not early, f"{tool_call_id} has a result before its approval: {early}"
+    late = results(events_after)
+    assert len(late) == 1, f"Expected one result for {tool_call_id}, got {late}"
+    return late[0]
+
+
+def normalize_event(event_str: str, call_ids: dict[str, str]) -> str:
     """Normalize event for comparison by removing dynamic fields.
 
     Dynamic fields that change between runs:
     - messageId (UUIDs are always different)
-    - toolCallId (contains UUIDs like "adk-...")
+    - toolCallId ("adk-...", "call_..." or "fc_...", depending on the model and on ADK)
     - timestamp (ISO8601 strings)
 
     Args:
         event_str: SSE-format event string
+        call_ids: The number of each tool call seen so far, so that a result still has to belong
+            to its call. Share it between the events of one stream
 
     Returns:
         Normalized event string with dynamic fields replaced
@@ -560,15 +597,11 @@ def normalize_event(event_str: str) -> str:
         if "messageId" in event_obj:
             event_obj["messageId"] = "DYNAMIC_MESSAGE_ID"
 
-        # Replace dynamic toolCallId with placeholder
-        if "toolCallId" in event_obj:
-            # Keep tool name prefix if exists (e.g., "adk-...")
-            if isinstance(event_obj["toolCallId"], str) and event_obj["toolCallId"].startswith(
-                "adk-"
-            ):
-                event_obj["toolCallId"] = "adk-DYNAMIC_ID"
-            else:
-                event_obj["toolCallId"] = "DYNAMIC_TOOL_CALL_ID"
+        # Number the dynamic toolCallId. A missing one stays as it is, so that it matches no call
+        if event_obj.get("toolCallId"):
+            event_obj["toolCallId"] = call_ids.setdefault(
+                event_obj["toolCallId"], f"TOOL_CALL_{len(call_ids) + 1}"
+            )
 
         # Replace dynamic approvalId with placeholder (for tool-approval-request events)
         # Note: approvalId can be "adk-xxx" (old format) or "confirm-xxx" (new format)
@@ -635,6 +668,14 @@ def validate_event_structure(
             )
 
         event_type = actual_json.get("type")
+
+        # The IDs are numbered by normalize_event: a result must belong to the same call
+        if actual_json.get("toolCallId") != expected_json.get("toolCallId"):
+            return (
+                False,
+                f"toolCallId mismatch: actual={actual_json.get('toolCallId')}, "
+                f"expected={expected_json.get('toolCallId')}",
+            )
 
         # 2. For tool-input-start: check structure (toolCallId and toolName exist)
         if event_type == "tool-input-start":
@@ -856,8 +897,10 @@ def compare_raw_events(
                 break
 
     if normalize:
-        actual_normalized = [normalize_event(e) for e in actual_filtered]
-        expected_normalized = [normalize_event(e) for e in expected_filtered]
+        actual_ids: dict[str, str] = {}
+        expected_ids: dict[str, str] = {}
+        actual_normalized = [normalize_event(e, actual_ids) for e in actual_filtered]
+        expected_normalized = [normalize_event(e, expected_ids) for e in expected_filtered]
     else:
         actual_normalized = actual_filtered
         expected_normalized = expected_filtered

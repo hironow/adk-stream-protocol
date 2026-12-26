@@ -19,6 +19,7 @@ from .helpers import (
     bidi_url,
     count_done_markers,
     receive_events_until_approval_request,
+    result_after_approval,
     save_frontend_fixture,
     validate_no_adk_request_confirmation_tool_input,
     validate_tool_approval_request_toolcallid,
@@ -112,15 +113,6 @@ async def test_multiple_payments_approve_deny_bidi(frontend_fixture_dir: Path):
         assert bob_confirmation_id is not None
         assert bob_tool_call_id is not None
 
-        # Validate Turn 2
-        alice_output_events = [
-            e for e in turn2_events if "tool-output-available" in e and alice_tool_call_id in e
-        ]
-        assert len(alice_output_events) == 1, (
-            f"Expected 1 Alice output, got {len(alice_output_events)}"
-        )
-        print("✓ Turn 2: Alice execution successful + Bob approval request")
-
         # Turn 3: Bob denied → Bob error + final response
         print("\n=== TURN 3: Bob approval (denied) ===")
 
@@ -158,30 +150,23 @@ async def test_multiple_payments_approve_deny_bidi(frontend_fixture_dir: Path):
                 print(f"\n✗ Timeout after {len(turn3_events)} events")
                 raise
 
-        # Validate Turn 3 - Bob denied → tool-output-error
-        bob_error = None
-        for event in turn3_events:
-            if not event.startswith("data: ") or "[DONE]" in event:
-                continue
-            try:
-                json_str = event[6:].strip()
-                event_data = json.loads(json_str)
-                if (
-                    event_data.get("type") == "tool-output-error"
-                    and event_data.get("toolCallId") == bob_tool_call_id
-                ):
-                    bob_error = event_data.get("errorText", "")
-                    print(f"✓ Turn 3: Found Bob tool-output-error: {bob_error}")
-                    break
-            except (json.JSONDecodeError, KeyError):
-                continue
+        # A model that asks for both payments at once sends Alice's result after Bob's request
+        alice_result = result_after_approval(
+            turn1_events, turn2_events + turn3_events, alice_tool_call_id
+        )
+        assert alice_result["type"] == "tool-output-available", f"Alice failed: {alice_result}"
+        assert alice_result["output"]["success"] is True, f"Alice failed: {alice_result}"
+        print("✓ Alice succeeded")
 
-        # Verify Bob was denied
-        assert bob_error is not None, "Expected Bob tool-output-error event"
+        bob_result = result_after_approval(
+            turn1_events + turn2_events, turn3_events, bob_tool_call_id
+        )
+        assert bob_result["type"] == "tool-output-error", f"Bob not denied: {bob_result}"
+        bob_error = bob_result["errorText"]
         assert "denied" in bob_error.lower() or "rejected" in bob_error.lower(), (
             f"Bob error should mention denial/rejection: {bob_error}"
         )
-        print(f"✓ Turn 3: Bob denied: {bob_error}")
+        print(f"✓ Bob denied: {bob_error}")
 
         done_count = count_done_markers(turn3_events)
         assert done_count == 1

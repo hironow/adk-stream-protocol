@@ -30,8 +30,8 @@ Turn 3 (Second Payment Execution + Final Response):
   - text-delta/text-done (AI response)
   - [DONE]
 
-Note: This fixture demonstrates BIDI mode sequential tool execution (Gemini Live API limitation).
-Unlike SSE mode which generates both tool calls in parallel, BIDI generates tools one at a time.
+Note: The Gemini 2.5 live model asks for one tool at a time. From gemini-live-1 on, a model can ask
+for both payments at once, as in SSE mode: then Bob's request comes before Alice's result.
 """
 
 import asyncio
@@ -45,6 +45,7 @@ from .helpers import (
     bidi_url,
     count_done_markers,
     receive_events_until_approval_request,
+    result_after_approval,
     save_frontend_fixture,
     validate_no_adk_request_confirmation_tool_input,
     validate_tool_approval_request_toolcallid,
@@ -166,6 +167,7 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
 
         assert bob_confirmation_id is not None, "Should have Bob confirmation ID"
         assert bob_tool_call_id is not None, "Should have Bob tool call ID"
+        assert bob_tool_call_id != alice_tool_call_id, "Each payment needs its own tool call"
 
         # Validate Turn 2
         is_valid, error_msg = validate_tool_approval_request_toolcallid(all_events)
@@ -177,15 +179,6 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
             f"Turn 2: adk_request_confirmation tool-input validation failed:\n{error_msg}"
         )
         print("✓ Turn 2: No forbidden adk_request_confirmation tool-input events")
-
-        # Should have Alice tool-output and Bob approval-request
-        alice_output_events = [
-            e for e in turn2_events if "tool-output-available" in e and alice_tool_call_id in e
-        ]
-        assert len(alice_output_events) == 1, (
-            f"Turn 2: Expected 1 Alice tool-output, got {len(alice_output_events)}"
-        )
-        print("✓ Turn 2: Found Alice tool-output-available")
 
         approval_requests_turn2 = [e for e in turn2_events if "tool-approval-request" in e]
         assert len(approval_requests_turn2) == 1, (
@@ -243,14 +236,21 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
         )
         print("✓ Turn 3: No forbidden adk_request_confirmation tool-input events")
 
-        # Should have Bob tool-output
-        bob_output_events = [
-            e for e in turn3_events if "tool-output-available" in e and bob_tool_call_id in e
-        ]
-        assert len(bob_output_events) == 1, (
-            f"Turn 3: Expected 1 Bob tool-output, got {len(bob_output_events)}"
+        # Should have the result of each payment. A model that asks for both payments at once sends
+        # Alice's result after Bob's request
+        alice_result = result_after_approval(
+            turn1_events, turn2_events + turn3_events, alice_tool_call_id
         )
-        print("✓ Turn 3: Found Bob tool-output-available")
+        assert alice_result["type"] == "tool-output-available", f"Alice failed: {alice_result}"
+        assert alice_result["output"]["success"] is True, f"Alice failed: {alice_result}"
+        print("✓ Alice succeeded")
+
+        bob_result = result_after_approval(
+            turn1_events + turn2_events, turn3_events, bob_tool_call_id
+        )
+        assert bob_result["type"] == "tool-output-available", f"Bob failed: {bob_result}"
+        assert bob_result["output"]["success"] is True, f"Bob failed: {bob_result}"
+        print("✓ Bob succeeded")
 
         # Should have [DONE]
         done_count = count_done_markers(turn3_events)
