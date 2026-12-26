@@ -151,7 +151,7 @@ describe("Tool Execution E2E", () => {
           // Send error response
           ws.simulateServerMessage({
             type: "error",
-            error: { message: "Tool execution failed", code: "TOOL_ERROR" },
+            errorText: "Tool execution failed",
           });
           ws.simulateDone();
         });

@@ -337,10 +337,7 @@ class StreamProtocolConverter:
             error_message = getattr(event, "error_message", None) or "Unknown error"
             logger.error(f"[ERROR] ADK error detected: {event.error_code} - {error_message}")
             return self.format_sse_event(
-                {
-                    "type": "error",
-                    "error": {"code": event.error_code, "message": error_message},
-                }
+                {"type": "error", "errorText": f"{event.error_code}: {error_message}"}
             )
         return None
 
@@ -1114,7 +1111,7 @@ class StreamProtocolConverter:
             Final SSE events
         """
         if error:
-            yield self.format_sse_event({"type": "error", "error": str(error)})
+            yield self.format_sse_event({"type": "error", "errorText": str(error)})
         else:
             # Close any open text blocks
             for event in self._close_pending_text_blocks():

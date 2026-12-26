@@ -159,7 +159,7 @@ export interface ToolOutputDeniedEvent extends BaseSSEEvent {
  */
 export interface ErrorEvent extends BaseSSEEvent {
   type: "error";
-  error: string;
+  errorText: string;
 }
 
 // ============================================================================

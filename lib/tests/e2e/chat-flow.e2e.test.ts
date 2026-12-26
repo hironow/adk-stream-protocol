@@ -317,7 +317,7 @@ describe("Chat Flow E2E", () => {
           // Simulate network error by sending error event
           ws.simulateServerMessage({
             type: "error",
-            error: { message: "Connection lost", code: "NETWORK_ERROR" },
+            errorText: "Connection lost",
           });
           ws.simulateDone();
         });

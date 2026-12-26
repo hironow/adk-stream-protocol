@@ -685,38 +685,33 @@ class TestMessageControlConversion:
         # Verify error event
         parsed_events = [parse_sse_event(e) for e in events]
         error_events = [e for e in parsed_events if e["type"] == "error"]
-        assert len(error_events) == 1
-        assert "Test error" in error_events[0]["error"]
+        assert error_events == [{"type": "error", "errorText": "Test error"}]
 
     @pytest.mark.parametrize(
-        "error_code,error_message,expected_code,expected_message",
+        "error_code,error_message,expected_text",
         [
             pytest.param(
                 "INVALID_ARGUMENT",
                 "Missing required field",
-                "INVALID_ARGUMENT",
-                "Missing required field",
+                "INVALID_ARGUMENT: Missing required field",
                 id="error-with-message",
             ),
             pytest.param(
                 "PERMISSION_DENIED",
                 "Access denied to resource",
-                "PERMISSION_DENIED",
-                "Access denied to resource",
+                "PERMISSION_DENIED: Access denied to resource",
                 id="permission-denied",
             ),
             pytest.param(
                 "INTERNAL",
                 None,
-                "INTERNAL",
-                "Unknown error",
+                "INTERNAL: Unknown error",
                 id="error-without-message-uses-default",
             ),
             pytest.param(
                 "RESOURCE_EXHAUSTED",
                 "",
-                "RESOURCE_EXHAUSTED",
-                "Unknown error",
+                "RESOURCE_EXHAUSTED: Unknown error",
                 id="error-with-empty-message-uses-default",
             ),
         ],
@@ -725,40 +720,24 @@ class TestMessageControlConversion:
         self,
         error_code: str,
         error_message: str | None,
-        expected_code: str,
-        expected_message: str,
+        expected_text: str,
     ):
         """
-        Test: ADK Event.error_code/error_message → AI SDK error event
+        An ADK event with an error code becomes one AI SDK error chunk, and nothing else.
 
-        Coverage: field_coverage_config.yaml - errorCode, errorMessage (CRITICAL fields)
-        Implementation: stream_protocol.py:181-187
-
-        This test verifies that when an ADK Event has error_code set:
-        1. Error is detected immediately (before other processing)
-        2. error_message is extracted (or defaults to "Unknown error")
-        3. AI SDK error event is generated with {code, message}
-        4. Processing stops early (no other events)
+        The AI SDK refuses an error chunk with any key other than type and errorText.
         """
+        # given
         converter = StreamProtocolConverter()
+        event = create_custom_event(error_code=error_code, error_message=error_message)
 
-        # given: Mock ADK Event with error_code (and optional error_message)
-        mock_event = create_custom_event(
-            error_code=error_code,
-            error_message=error_message if error_message is not None else None,
-        )
+        # when
+        events = asyncio.run(convert_and_collect(converter, event))
 
-        # when: Convert event
-        events = asyncio.run(convert_and_collect(converter, mock_event))
-
-        # then: Should generate exactly one error event
-        assert len(events) == 1, "Error event should stop processing immediately"
-
-        parsed = parse_sse_event(events[0])
-        assert parsed["type"] == "error"
-        assert "error" in parsed
-        assert parsed["error"]["code"] == expected_code
-        assert parsed["error"]["message"] == expected_message
+        # then
+        assert [parse_sse_event(e) for e in events] == [
+            {"type": "error", "errorText": expected_text}
+        ]
 
     @pytest.mark.parametrize(
         "turn_complete,has_usage,has_finish_reason,expect_finish_event",

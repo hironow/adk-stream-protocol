@@ -493,7 +493,7 @@ describe("Error Handling E2E", () => {
           // Send error response
           ws.simulateServerMessage({
             type: "error",
-            error: { message: `Error ${errorCount}`, code: "MULTIPLE_ERROR" },
+            errorText: `Error ${errorCount}`,
           });
           ws.simulateDone();
         });
@@ -541,7 +541,7 @@ describe("Error Handling E2E", () => {
             // First request: error
             ws.simulateServerMessage({
               type: "error",
-              error: { message: "First error", code: "TEMP_ERROR" },
+              errorText: "First error",
             });
             ws.simulateDone();
           } else {
@@ -713,7 +713,7 @@ describe("Error Handling E2E", () => {
             // First request fails
             ws.simulateServerMessage({
               type: "error",
-              error: { message: "Temporary failure", code: "RETRY_NEEDED" },
+              errorText: "Temporary failure",
             });
             ws.simulateDone();
           } else {
@@ -809,10 +809,7 @@ describe("Error Handling E2E", () => {
             start(controller) {
               const errorEvent = {
                 type: "error",
-                error: {
-                  message: "Stream error occurred",
-                  code: "STREAM_ERROR",
-                },
+                errorText: "Stream error occurred",
               };
               controller.enqueue(
                 encoder.encode(`data: ${JSON.stringify(errorEvent)}\n\n`),
@@ -868,14 +865,7 @@ describe("Error Handling E2E", () => {
           // Send error with detailed information
           ws.simulateServerMessage({
             type: "error",
-            error: {
-              message: "Detailed error for debugging",
-              code: "DEBUG_ERROR",
-              details: {
-                timestamp: Date.now(),
-                requestId: "req-12345",
-              },
-            },
+            errorText: "Detailed error for debugging",
           });
           ws.simulateDone();
         });
@@ -896,9 +886,9 @@ describe("Error Handling E2E", () => {
       // Then: Error object should contain debugging information
       await waitFor(
         () => {
-          expect(result.current.error).toBeDefined();
-          // Error should have message
-          expect(result.current.error?.message).toBeDefined();
+          expect(result.current.error?.message).toBe(
+            "Detailed error for debugging",
+          );
         },
         { timeout: 3000 },
       );
