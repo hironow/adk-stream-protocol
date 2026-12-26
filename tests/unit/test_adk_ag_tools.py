@@ -192,6 +192,15 @@ class TestChangeBgm:
         assert result["success"] is True
         assert result["track"] == 2
 
+    @pytest.mark.asyncio
+    async def test_change_bgm_refuses_a_track_that_does_not_exist(self):
+        """Should not promise a change that the page cannot make."""
+        # when: Change BGM to a third track
+        result = await change_bgm(track=3)
+
+        # then: Should return the reason
+        assert result == {"success": False, "error": "There is no track 3, only 1 and 2"}
+
 
 class TestGetLocation:
     """Tests for the get_location tool with approval flow."""

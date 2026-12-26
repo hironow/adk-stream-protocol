@@ -319,13 +319,13 @@ async def test_spy_resolve_tool_result_called_exactly_once() -> None:
 
         # Start tool execution
         async def execute_tool() -> dict[str, Any]:
-            return await change_bgm(track=0, tool_context=mock_context)
+            return await change_bgm(track=1, tool_context=mock_context)
 
         task = asyncio.create_task(execute_tool())
         await asyncio.sleep(0.01)
 
         # Resolve
-        tool_result = {"success": True, "track": 0}
+        tool_result = {"success": True, "track": 1}
         delegate.resolve_tool_result("resolve_spy_call", tool_result)
 
         result = await task

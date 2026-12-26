@@ -210,26 +210,20 @@ describe("use-tool-executors", () => {
       expect(mockBgmChannel.switchTrack).not.toHaveBeenCalled();
     });
 
-    it("defaults to track 1 when no track specified", async () => {
-      const mockBgmChannel = {
-        currentTrack: 1, // On track 2
-        switchTrack: vi.fn(),
-      };
+    it.each([
+      undefined,
+      0,
+      3,
+    ])("refuses track %s, which does not exist", async (track) => {
+      const bgmChannel = { currentTrack: 1, switchTrack: vi.fn() };
 
-      const deps: ToolExecutorDependencies = {
-        bgmChannel: mockBgmChannel,
-      };
+      const result = await executeChangeBgm({ track }, { bgmChannel });
 
-      const result = await executeChangeBgm({}, deps);
-
-      expect(result.success).toBe(true);
-      // Target is track 1 (1-indexed) = 0 (0-indexed)
-      // Current is 1, so switch should happen
-      expect(mockBgmChannel.switchTrack).toHaveBeenCalledTimes(1);
-      expect(result.output).toEqual({
-        track: 1,
-        message: "BGM changed to track 1",
+      expect(result).toEqual({
+        success: false,
+        error: `There is no track ${track}, only 1 and 2`,
       });
+      expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     });
 
     it("returns error when bgmChannel is not available", async () => {

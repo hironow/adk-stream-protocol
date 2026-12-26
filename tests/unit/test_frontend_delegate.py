@@ -221,14 +221,38 @@ async def test_change_bgm_uses_delegate_in_bidi_mode() -> None:
 
 
 @pytest.mark.asyncio
+async def test_change_bgm_leaves_an_unknown_track_to_the_page_in_bidi_mode() -> None:
+    """The page answers each call in BIDI mode, so the backend should wait for that answer."""
+    # given
+    delegate = FrontendToolDelegate()
+    context = create_mock_tool_context(
+        invocation_id="call-1", session_state={"confirmation_delegate": Mock()}
+    )
+    context.function_call_id = "call-1"
+    register_delegate(context.session.id, delegate)
+    refusal = {"success": False, "error": "There is no track 3, only 1 and 2"}
+
+    # when
+    call = asyncio.create_task(change_bgm(track=3, tool_context=context))
+    await asyncio.sleep(0)
+    delegate.resolve_tool_result("call-1", refusal)
+
+    # then
+    async with asyncio.timeout(1):
+        assert await call == refusal
+    assert delegate._pre_resolved_results == {}
+    _REGISTRY.pop(context.session.id, None)
+
+
+@pytest.mark.asyncio
 async def test_change_bgm_without_delegate_returns_sse_response() -> None:
     """change_bgm without tool_context should return SSE mode response."""
     # Call change_bgm without tool_context (SSE mode)
-    result = await change_bgm(track=0)
+    result = await change_bgm(track=2)
 
     # Verify SSE mode response
     assert result["success"] is True
-    assert result["track"] == 0
+    assert result["track"] == 2
     assert "frontend handles execution" in result["message"]
 
 
@@ -269,7 +293,7 @@ async def test_change_bgm_delegate_call_count_spy() -> None:
             await asyncio.sleep(0.01)
             delegate.resolve_tool_result(
                 "call_spy_test",
-                {"success": True, "track": 0},
+                {"success": True, "track": 2},
             )
 
         # Create mock ToolContext
@@ -285,7 +309,7 @@ async def test_change_bgm_delegate_call_count_spy() -> None:
         resolve_task = asyncio.create_task(resolve_after_delay())
 
         # Call change_bgm
-        result = await change_bgm(track=0, tool_context=mock_tool_context)
+        result = await change_bgm(track=2, tool_context=mock_tool_context)
 
         # Wait for resolution task
         await resolve_task
@@ -294,12 +318,12 @@ async def test_change_bgm_delegate_call_count_spy() -> None:
         assert spy.call_count == 1
         spy.assert_called_once_with(
             tool_name="change_bgm",
-            args={"track": 0},
+            args={"track": 2},
             function_call_id="call_spy_test",
         )
 
         # Verify result
-        assert result == {"success": True, "track": 0}
+        assert result == {"success": True, "track": 2}
 
         # Cleanup
         _REGISTRY.pop(mock_tool_context.session.id, None)

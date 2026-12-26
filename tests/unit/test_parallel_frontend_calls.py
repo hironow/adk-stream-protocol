@@ -71,17 +71,17 @@ async def test_change_bgm_calls_get_their_own_results(delegate: FrontendToolDele
     delegate.set_function_call_id("change_bgm", "call-b")
     calls = [
         asyncio.create_task(change_bgm(track, create_tool_context(session, call_id)))
-        for track, call_id in ((0, "call-a"), (1, "call-b"))
+        for track, call_id in ((1, "call-a"), (2, "call-b"))
     ]
     await let_tools_run()
 
     # when
-    delegate.resolve_tool_result("call-b", {"track": 1})
-    delegate.resolve_tool_result("call-a", {"track": 0})
+    delegate.resolve_tool_result("call-b", {"track": 2})
+    delegate.resolve_tool_result("call-a", {"track": 1})
 
     # then
     async with asyncio.timeout(1):
-        assert await asyncio.gather(*calls) == [{"track": 0}, {"track": 1}]
+        assert await asyncio.gather(*calls) == [{"track": 1}, {"track": 2}]
 
 
 async def test_result_message_of_the_earlier_call_is_not_dropped() -> None:

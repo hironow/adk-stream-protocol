@@ -25,6 +25,8 @@ from google.adk.tools.tool_confirmation import ToolConfirmation
 from google.adk.tools.tool_context import ToolContext
 from loguru import logger
 
+from adk_stream_protocol.core.bgm import track_error
+
 
 # Import from _internal which handles dual-mode compatibility
 # (package mode vs standalone mode for adk web)
@@ -421,6 +423,8 @@ async def change_bgm(track: int, tool_context: ToolContext | None = None) -> dic
 
     # SSE mode - direct return (frontend handles audio playback separately)
     logger.info("[change_bgm] SSE mode: frontend handles execution separately")
+    if error := track_error(track):
+        return {"success": False, "error": error}
     return {
         "success": True,
         "track": track,

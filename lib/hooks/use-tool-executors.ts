@@ -11,6 +11,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useAudio } from "@/lib/audio-context";
+import { decideBgmTrack } from "@/lib/core/bgm-track";
 
 // ============================================================================
 // Types
@@ -92,17 +93,16 @@ export async function executeChangeBgm(
     return { success: false, error: "BGM channel not available" };
   }
 
-  const requestedTrack = (input.track as number) || 1;
-  const targetAudioTrack = requestedTrack - 1;
-
-  if (bgmChannel.currentTrack !== targetAudioTrack) {
-    bgmChannel.switchTrack();
-    console.info(
-      `[executeChangeBgm] BGM switched: ${bgmChannel.currentTrack} → ${targetAudioTrack}`,
-    );
-  } else {
-    console.info(`[executeChangeBgm] BGM already on track ${targetAudioTrack}`);
+  const requestedTrack = input.track as number | undefined;
+  const decision = decideBgmTrack(requestedTrack, bgmChannel.currentTrack);
+  console.info(`[executeChangeBgm] Track ${requestedTrack}: ${decision}`);
+  if (decision === "unknown") {
+    return {
+      success: false,
+      error: `There is no track ${requestedTrack}, only 1 and 2`,
+    };
   }
+  if (decision === "switch") bgmChannel.switchTrack();
 
   return {
     success: true,
