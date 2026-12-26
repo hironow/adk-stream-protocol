@@ -7,6 +7,10 @@
 
 import { describe, expect, it } from "vitest";
 import { sendAutomaticallyWhenCore } from "../../core/send-automatically-when";
+import {
+  registerFrontendExecuteTool,
+  resetFrontendExecuteTools,
+} from "../../tool-utils";
 
 describe("sendAutomaticallyWhenCore", () => {
   const mockLog = (msg: string) => console.log(`[Test Log] ${msg}`);
@@ -290,6 +294,46 @@ describe("sendAutomaticallyWhenCore", () => {
       // Second call with same state should return false
       const result2 = sendAutomaticallyWhenCore({ messages }, mockLog);
       expect(result2).toBe(false);
+    });
+  });
+
+  describe("What surrounds the rule", () => {
+    const approved = (messageId: string, toolName: string) =>
+      [
+        {
+          id: messageId,
+          role: "assistant",
+          parts: [
+            {
+              type: `tool-${toolName}`,
+              toolCallId: "call-1",
+              state: "approval-responded",
+              approval: { id: "approval-1", approved: true },
+            },
+          ],
+        },
+      ] as any;
+
+    it("can still send an approval after the log callback threw", () => {
+      const messages = approved("msg-broken-log", "payment");
+      const brokenLog = () => {
+        throw new Error("log failed");
+      };
+
+      expect(sendAutomaticallyWhenCore({ messages }, brokenLog)).toBe(false);
+      expect(sendAutomaticallyWhenCore({ messages }, mockLog)).toBe(true);
+    });
+
+    it("knows a frontend tool by the name it was registered with", () => {
+      const tool = { name: "scan_code", category: "camera" as const };
+      registerFrontendExecuteTool(tool);
+      tool.name = "renamed_later";
+
+      const messages = approved("msg-renamed", "scan_code");
+      const result = sendAutomaticallyWhenCore({ messages }, mockLog);
+      resetFrontendExecuteTools();
+
+      expect(result).toBe(false);
     });
   });
 });
