@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useToolExecutors } from "@/lib/hooks/use-tool-executors";
 import { extractToolName } from "@/lib/tool-utils";
 
@@ -32,10 +31,6 @@ export function ToolInvocationComponent({
   addToolApprovalResponse,
   addToolOutput,
 }: ToolInvocationProps) {
-  // State management for long-running tool approval
-  const [approvalSent, setApprovalSent] = useState(false);
-  const [approvalError, setApprovalError] = useState<string | null>(null);
-
   // Tool executors for Frontend Execute pattern (ADR 0005)
   const { execute, isExecutorAvailable } = useToolExecutors();
 
@@ -46,54 +41,6 @@ export function ToolInvocationComponent({
   // The adk_request_confirmation tool is never sent to frontend (only tool-approval-request events)
 
   const { state } = toolInvocation;
-
-  // Detect long-running tools that need approval UI
-  //
-  // Long-running tools use ADK's LongRunningFunctionTool wrapper pattern:
-  // 1. Backend tool returns None → ADK pauses agent execution
-  // 2. Frontend receives tool invocation with state="input-available"
-  // 3. This component auto-detects and shows approval UI
-  // 4. User clicks Approve/Deny → sendFunctionResponse via WebSocket
-  // 5. Backend resumes agent with user's decision
-  //
-  // To create a long-running tool:
-  //   from google.adk.tools.long_running_tool import LongRunningFunctionTool
-  //
-  //   def my_tool(arg: str) -> None:
-  //       # Tool logic here
-  //       return None  # Triggers pause
-  //
-  //   tools = [LongRunningFunctionTool(my_tool)]
-  //
-  // The approval UI will automatically appear for any tool using this pattern.
-  // Key distinction: Long-running tools DON'T have executeToolCallback
-  const isLongRunningTool = state === "input-available"; // Long-running tools don't execute on frontend
-
-  // Generic handler for long-running tool approval/denial
-  const handleLongRunningToolResponse = (approved: boolean) => {
-    if (approvalSent) {
-      console.warn(
-        `[LongRunningTool] Approval already sent for ${toolName}, ignoring duplicate`,
-      );
-      return;
-    }
-
-    try {
-      console.info(
-        `[LongRunningTool] User ${approved ? "approved" : "denied"} ${toolName}, sending function_response`,
-      );
-
-      setApprovalSent(true);
-      setApprovalError(null);
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
-      console.error(
-        `[LongRunningTool] Failed to send function_response: ${errorMessage}`,
-      );
-      setApprovalError(errorMessage);
-    }
-  };
 
   // Tool call states: input-streaming, input-available, output-available, output-error, approval-requested, approval-responded
   const getStateColor = () => {
@@ -271,115 +218,6 @@ export function ToolInvocationComponent({
             </div>
           </div>
         )}
-
-      {/* Long-running Tool Approval UI (BIDI mode) */}
-      {/* Automatically displays for ANY tool wrapped with LongRunningFunctionTool() */}
-      {isLongRunningTool && !approvalSent && (
-        <div style={{ marginBottom: "0.5rem" }}>
-          <div
-            style={{
-              fontSize: "0.875rem",
-              color: "#d1d5db",
-              marginBottom: "0.5rem",
-            }}
-          >
-            <strong data-testid="tool-name-primary">{toolName}</strong> requires
-            your approval:
-          </div>
-          {/* Show tool inputs */}
-          {toolInvocation.input && (
-            <div
-              style={{
-                background: "#1a1a1a",
-                padding: "0.5rem",
-                borderRadius: "4px",
-                fontSize: "0.75rem",
-                fontFamily: "monospace",
-                marginBottom: "0.75rem",
-              }}
-            >
-              {JSON.stringify(toolInvocation.input, null, 2)}
-            </div>
-          )}
-          {/* Error message if WebSocket send fails */}
-          {approvalError && (
-            <div
-              style={{
-                background: "#7f1d1d",
-                padding: "0.5rem",
-                borderRadius: "4px",
-                fontSize: "0.75rem",
-                color: "#fca5a5",
-                marginBottom: "0.75rem",
-              }}
-            >
-              Error sending approval: {approvalError}
-            </div>
-          )}
-          {/* Approve/Deny buttons */}
-          <div
-            style={{
-              display: "flex",
-              gap: "0.5rem",
-            }}
-          >
-            <button
-              type="button"
-              data-testid="tool-approve-button"
-              onClick={() => handleLongRunningToolResponse(true)}
-              disabled={approvalSent}
-              style={{
-                padding: "0.5rem 1rem",
-                borderRadius: "4px",
-                background: approvalSent ? "#6b7280" : "#10b981",
-                color: "white",
-                border: "none",
-                cursor: approvalSent ? "not-allowed" : "pointer",
-                fontSize: "0.875rem",
-                fontWeight: 500,
-                opacity: approvalSent ? 0.5 : 1,
-              }}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              data-testid="tool-deny-button"
-              onClick={() => handleLongRunningToolResponse(false)}
-              disabled={approvalSent}
-              style={{
-                padding: "0.5rem 1rem",
-                borderRadius: "4px",
-                background: approvalSent ? "#6b7280" : "#ef4444",
-                color: "white",
-                border: "none",
-                cursor: approvalSent ? "not-allowed" : "pointer",
-                fontSize: "0.875rem",
-                fontWeight: 500,
-                opacity: approvalSent ? 0.5 : 1,
-              }}
-            >
-              Deny
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Show approval sent confirmation */}
-      {isLongRunningTool && approvalSent && (
-        <div
-          style={{
-            marginBottom: "0.5rem",
-            padding: "0.5rem",
-            background: "#065f46",
-            borderRadius: "4px",
-            fontSize: "0.875rem",
-            color: "#d1fae5",
-          }}
-        >
-          ✓ Approval response sent. Waiting for agent to resume...
-        </div>
-      )}
 
       {/* Tool Input */}
       {"input" in toolInvocation && toolInvocation.input && (

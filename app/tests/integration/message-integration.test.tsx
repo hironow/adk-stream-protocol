@@ -127,9 +127,7 @@ describe("Message Component Integration", () => {
       render(<MessageComponent message={message} />);
 
       // Then: Tool invocation should be displayed
-      expect(screen.getByTestId("tool-name-primary")).toHaveTextContent(
-        "get_weather",
-      );
+      expect(screen.getByTestId("tool-name")).toHaveTextContent("get_weather");
     });
 
     it("should render mixed message parts in order", () => {

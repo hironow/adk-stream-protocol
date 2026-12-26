@@ -252,35 +252,26 @@ describe("Tool Invocation Component Integration", () => {
       );
     });
 
-    it("should handle long-running tool state (input-available)", () => {
-      // Given: Long-running tool in input-available state
+    it("should not ask for an approval that the backend has not requested (input-available)", () => {
+      // Given: The call of a tool has come, and no request for an approval yet
       const toolInvocation = {
-        type: "tool-analyze_dataset",
-        toolName: "analyze_dataset",
+        type: "tool-process_payment",
         toolCallId: "call-1",
         state: "input-available",
-        input: {
-          dataset_id: "12345",
-        },
+        input: { recipient: "太郎", amount: 500 },
       };
 
-      const addToolOutput = vi.fn();
-
       // When: Render component
-      render(
-        <ToolInvocationComponent
-          toolInvocation={toolInvocation}
-          addToolOutput={addToolOutput}
-        />,
-      );
+      render(<ToolInvocationComponent toolInvocation={toolInvocation} />);
 
-      // Then: Tool name should be displayed prominently
-      expect(screen.getByTestId("tool-name-primary")).toHaveTextContent(
-        "analyze_dataset",
+      // Then: There is no button yet, because a click could not be sent anywhere
+      expect(screen.getByTestId("tool-name")).toHaveTextContent(
+        "process_payment",
       );
-
-      // Then: Approval UI should appear for long-running tools
-      expect(screen.getByTestId("tool-approve-button")).toBeInTheDocument();
+      expect(screen.getByTestId("tool-state")).toHaveTextContent(
+        "Executing...",
+      );
+      expect(screen.queryAllByRole("button")).toHaveLength(0);
     });
 
     it("should handle tool output-available state", () => {
