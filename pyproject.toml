@@ -9,7 +9,7 @@ authors = [
 license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
-    "google-adk[extensions]>=1.28.1,<2.0.0",
+    "google-adk>=1.28.1,<2.0.0",
     "loguru>=0.7.3",
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
@@ -29,12 +29,6 @@ dev = [
     "pytest-xdist>=3.8.0",
     "ruff==0.17.8",
 ]
-
-[tool.uv]
-# Security override: google-adk[extensions] 1.31.1 caps litellm <=1.82.6, which has
-# CRITICAL CVEs fixed in 1.84.0+ (CVE-2026-35030, CVE-2026-37004, CVE-2026-42208,
-# CVE-2026-49468). litellm 1.93.0 is the smallest release that supports Python 3.14.
-override-dependencies = ["litellm==1.93.0"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -57,8 +51,6 @@ markers = [
 ]
 # Filter third-party deprecation warnings (keep our own warnings visible)
 filterwarnings = [
-    # litellm: asyncio.iscoroutinefunction deprecated in Python 3.16
-    "ignore:.*asyncio.iscoroutinefunction.*:DeprecationWarning:litellm",
     # google-genai: _UnionGenericAlias deprecated in Python 3.17
     "ignore:.*_UnionGenericAlias.*:DeprecationWarning:google.genai",
     # google-adk: deprecated session.send method
