@@ -16,3 +16,72 @@ body {
   background: #0a0a0a;
   color: #ededed;
 }
+
+/* Markdown of the assistant: the reset above removes the spacing of these elements */
+.message-markdown {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.message-markdown :is(p, ul, ol, blockquote):not(:last-child),
+.message-markdown [data-streamdown="code-block"],
+.message-markdown [data-streamdown="table-wrapper"] {
+  margin-bottom: 0.75rem;
+}
+
+.message-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.message-markdown :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+.message-markdown [data-streamdown="strong"] {
+  font-weight: 600;
+}
+
+.message-markdown a {
+  color: #60a5fa;
+  text-decoration: underline;
+}
+
+.message-markdown code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.875em;
+}
+
+.message-markdown pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background: #0a0a0a;
+}
+
+/* Streamdown wraps each line of code in a span and limits the height of long blocks */
+.message-markdown pre code > span {
+  display: block;
+  min-height: 1lh;
+}
+
+.message-markdown [data-streamdown="code-block-body"],
+.message-markdown [data-streamdown="table-wrapper"] > div {
+  overflow: auto;
+}
+
+.message-markdown blockquote {
+  padding-left: 0.75rem;
+  border-left: 3px solid #4b5563;
+}
+
+.message-markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.message-markdown :is(th, td) {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #4b5563;
+}

@@ -50,6 +50,108 @@ vi.mock("@/components/tool-invocation", () => ({
 }));
 
 describe("MessageComponent", () => {
+  describe("Markdown", () => {
+    const renderText = (role: "user" | "assistant", text: string) =>
+      render(
+        <MessageComponent
+          message={{
+            id: "md",
+            role,
+            content: text,
+            parts: [{ type: "text", text }],
+          }}
+        />,
+      );
+
+    it("should render assistant text as markdown", async () => {
+      renderText("assistant", "**bold**\n\n- one\n- two");
+
+      expect((await screen.findByText("bold")).tagName).not.toBe("DIV");
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.getByTestId("message-text")).not.toHaveTextContent("**");
+    });
+
+    it("should hide an unfinished marker while the text streams in", () => {
+      renderText("assistant", "This is **bol");
+
+      expect(screen.getByTestId("message-text")).toHaveTextContent(
+        /^This is bol$/,
+      );
+    });
+
+    it("should keep user text as typed", () => {
+      renderText("user", "**bold**");
+
+      expect(screen.getByText("**bold**")).toBeInTheDocument();
+    });
+
+    it("should keep a single line break in a paragraph and in a list item", () => {
+      renderText("assistant", "first\nsecond\n\n- third\n  fourth");
+
+      const paragraph = screen.getByText(/first/);
+      const item = screen.getByRole("listitem");
+      expect(paragraph.querySelectorAll("br")).toHaveLength(1);
+      expect(item.querySelectorAll("br")).toHaveLength(1);
+    });
+
+    it.each([
+      ["on its own", "<note>\nfirst\n</note>"],
+      ["in a quote", "> <note>\n> first\n> </note>"],
+      ["in a list item", "- <note>\n  first\n  </note>"],
+    ])("should keep the lines of HTML %s", (_place, text) => {
+      renderText("assistant", text);
+
+      const shown = screen.getByTestId("message-text");
+      expect(shown).toHaveTextContent("<note> first </note>");
+      expect(shown.querySelectorAll("br")).toHaveLength(2);
+    });
+
+    it("should still render a table", () => {
+      renderText("assistant", "| a | b |\n|---|---|\n| 1 | 2 |");
+
+      expect(screen.getByRole("cell", { name: "2" })).toBeInTheDocument();
+    });
+
+    it("should show HTML in the text as typed", () => {
+      renderText("assistant", "Wrap it in <example> and <b>bold</b> tags.");
+
+      expect(screen.getByTestId("message-text")).toHaveTextContent(
+        /^Wrap it in <example> and <b>bold<\/b> tags\.$/,
+      );
+    });
+
+    it("should not offer a link before its URL is complete", () => {
+      renderText("assistant", "See [the docs](https://exa");
+
+      expect(screen.getByTestId("message-text")).toHaveTextContent(
+        /^See the docs$/,
+      );
+      expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("should open a complete link in a new tab", () => {
+      renderText("assistant", "See [the docs](https://example.com/a).");
+
+      const link = screen.getByRole("link", { name: "the docs" });
+      expect(link).toHaveAttribute("href", "https://example.com/a");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
+    it("should not link to a script", () => {
+      renderText("assistant", "Click [here](javascript:alert(1)).");
+
+      expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("should not load an image that the model links to", () => {
+      renderText("assistant", "![chart](https://example.com/a.png?q=secret)");
+
+      const text = screen.getByTestId("message-text");
+      expect(text.querySelector("img")).toBeNull();
+      expect(text).toHaveTextContent("chart");
+    });
+  });
+
   describe("Basic Message Rendering", () => {
     it("should render user message with correct styling", () => {
       const message: UIMessageFromAISDKv6 = {

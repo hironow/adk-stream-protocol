@@ -10,6 +10,10 @@
  * All rendering complexity is contained within this component.
  */
 
+import type { Root } from "mdast";
+import remarkBreaks from "remark-breaks";
+import { defaultRemarkPlugins, Streamdown } from "streamdown/core";
+import { visit } from "unist-util-visit";
 import { useAudio } from "@/lib/audio-context";
 import { extractToolNameFromType, isToolType } from "@/lib/tool-utils";
 import type {
@@ -50,6 +54,24 @@ interface ExtendedUIMessage extends UIMessageFromAISDKv6 {
   };
   toolInvocations?: DynamicToolUIPartFromAISDKv6[];
 }
+
+// Loading an image would send the URL that the model wrote, with any data in it, to its host
+const markdownComponents = {
+  img: ({ alt }: { alt?: string }) => <span>[{alt || "image"}]</span>,
+};
+
+// Streamdown shows HTML as text, but only after the plugins: do it here, so that its lines stay too
+const htmlAsText = () => (tree: Root) =>
+  visit(tree, "html", (node, index, parent) => {
+    parent?.children.splice(index ?? 0, 1, { type: "text", value: node.value });
+  });
+
+// Plain markdown joins the lines of a paragraph or list item: show each one, as the plain text did
+const remarkPlugins = [
+  ...Object.values(defaultRemarkPlugins),
+  htmlAsText,
+  remarkBreaks,
+];
 
 interface MessageComponentProps {
   message: UIMessageFromAISDKv6;
@@ -186,6 +208,27 @@ export function MessageComponent({
             // - Input transcription: User audio → text (BIDI mode, ADK Live API)
             // - Output transcription: AI audio → text (native-audio models)
             // Backend converts transcription events to text-start/text-delta/text-end
+            if (part.type === "text" && !isUser) {
+              return (
+                <div
+                  key={`${message.id}-${index}-${part.type}-text`}
+                  data-testid="message-text"
+                >
+                  {/* The built-in buttons and link dialog need Tailwind, which this app does not use */}
+                  <Streamdown
+                    className="message-markdown"
+                    components={markdownComponents}
+                    controls={false}
+                    linkSafety={{ enabled: false }}
+                    remarkPlugins={remarkPlugins}
+                    remend={{ linkMode: "text-only" }}
+                  >
+                    {part.text}
+                  </Streamdown>
+                </div>
+              );
+            }
+
             if (part.type === "text") {
               return (
                 <div
