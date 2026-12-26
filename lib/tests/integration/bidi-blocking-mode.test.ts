@@ -291,32 +291,35 @@ describe("BIDI Blocking Mode: Controller Lifecycle", () => {
         url: "ws://localhost:8000/live",
         timeout: 1000,
       });
-      const send = () =>
+      const send = (role: "user" | "assistant") =>
         transport.sendMessages({
           trigger: "submit-message",
           chatId: "chat-1",
           messageId: "msg-1",
-          messages: [{ id: "1", role: "user", parts: [] }],
+          messages: [{ id: "1", role, parts: [] }],
           abortSignal: undefined,
         });
-      const first = await send();
+      const write = () => send("user");
+      /** The AI SDK sends the assistant's message again, with the verdict in it */
+      const decide = () => send("assistant");
+      const first = await write();
       await vi.waitFor(() => expect(mockWs?.sentMessages).toHaveLength(1));
       const receive = (events: string[]) => {
         for (const data of events) mockWs?.simulateMessage(data);
       };
-      return { transport, send, first, receive };
+      return { transport, write, decide, first, receive };
     }
 
     it("goes to the next stream, one approval request at a time", async () => {
       // given
-      const { transport, send, first, receive } = await open();
+      const { transport, decide, first, receive } = await open();
 
       // when
       receive([...request("a"), ...request("b"), ...request("c")]);
-      const second = await send();
+      const second = await decide();
       receive([event("tool-output-available", { toolCallId: "a" })]);
-      const third = await send();
-      const fourth = await send();
+      const third = await decide();
+      const fourth = await decide();
       receive([event("text-start", { id: "t" }), "data: [DONE]\n\n"]);
 
       // then
@@ -332,11 +335,11 @@ describe("BIDI Blocking Mode: Controller Lifecycle", () => {
 
     it("does not end the next stream before the answer", async () => {
       // given
-      const { transport, send, first, receive } = await open();
+      const { transport, decide, first, receive } = await open();
 
       // when
       receive([...request("a"), event("finish"), "data: [DONE]\n\n"]);
-      const second = await send();
+      const second = await decide();
       receive([
         event("tool-output-available", { toolCallId: "a" }),
         event("finish"),
@@ -351,18 +354,125 @@ describe("BIDI Blocking Mode: Controller Lifecycle", () => {
 
     it("is dropped with the connection that it came from", async () => {
       // given
-      const { transport, send, receive } = await open();
+      const { transport, decide, receive } = await open();
       receive([...request("a"), ...request("b")]);
 
       // when
       mockWs?.close();
-      const second = await send();
+      const second = await decide();
       await vi.waitFor(() => expect(mockWs?.sentMessages).toHaveLength(1));
       receive([event("text-start", { id: "t" }), "data: [DONE]\n\n"]);
 
       // then
       expect(await seen(second)).toEqual(["text-start"]);
       transport._close();
+    });
+
+    describe("after the time limit of the approval", () => {
+      const timedOut = (...ids: string[]) => [
+        ...ids.map((id) => event("tool-output-error", { toolCallId: id })),
+        event("text-start", { id: "t" }),
+        event("finish"),
+        "data: [DONE]\n\n",
+      ];
+      const answer = [event("text-delta"), event("finish"), "data: [DONE]\n\n"];
+
+      it("ends the stream of a late verdict", async () => {
+        // given
+        const { transport, decide, receive } = await open();
+        receive([...request("a"), ...timedOut("a")]);
+
+        // when
+        const second = await decide();
+
+        // then
+        expect(await seen(second)).toEqual([
+          "tool-output-error a",
+          "text-start",
+          "finish",
+        ]);
+        transport._close();
+      });
+
+      it("does not ask for a call that timed out as well", async () => {
+        // given
+        const { transport, decide, receive } = await open();
+        receive([...request("a"), ...request("b"), ...timedOut("a", "b")]);
+
+        // when
+        const second = await decide();
+
+        // then
+        expect(await seen(second)).toEqual([
+          "tool-input-available b",
+          "finish-step",
+          "tool-output-error a",
+          "tool-output-error b",
+          "text-start",
+          "finish",
+        ]);
+        transport._close();
+      });
+
+      it("shows what the model said, then the answer to a new message, without the earlier calls", async () => {
+        // given
+        const { transport, write, receive } = await open();
+        receive([...request("a"), ...request("b"), ...timedOut("a", "b")]);
+
+        // when
+        const second = await write();
+        receive(answer);
+
+        // then
+        expect(await seen(second)).toEqual([
+          "finish-step",
+          "text-start",
+          "text-delta",
+          "finish",
+        ]);
+        transport._close();
+      });
+
+      it("shows the answer to a message that the user writes before it", async () => {
+        // given
+        const { transport, write, receive } = await open();
+        receive([...request("a"), ...request("b")]);
+
+        // when
+        const second = await write();
+        receive([
+          event("tool-output-error", { toolCallId: "a" }),
+          event("tool-output-error", { toolCallId: "b" }),
+          ...answer,
+        ]);
+
+        // then
+        expect(await seen(second)).toEqual([
+          "finish-step",
+          "text-delta",
+          "finish",
+        ]);
+        transport._close();
+      });
+
+      it("does not ask in a new message about a call of the earlier one", async () => {
+        // given
+        const { transport, write, receive } = await open();
+        const [input, ...ask] = request("b");
+        receive([...request("a"), input]);
+
+        // when
+        const second = await write();
+        receive([...ask, ...answer]);
+
+        // then
+        expect(await seen(second)).toEqual([
+          "finish-step",
+          "text-delta",
+          "finish",
+        ]);
+        transport._close();
+      });
     });
   });
 

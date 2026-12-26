@@ -12,6 +12,7 @@
  * - Integrate with AudioContext for voice playback
  */
 
+import { eventsForNextStream, type HeldEvent } from "../core/held-events";
 import type { UIMessageChunkFromAISDKv6 } from "../utils";
 
 /**
@@ -91,7 +92,13 @@ export class EventReceiver {
   private doneReceived = false;
   private waitingForFinishStepAfterApproval = false; // Flag for BIDI BLOCKING pattern (ADR 0011)
   /** What came after an approval request closed the stream; undefined while the stream is open */
-  private heldMessages: string[] | undefined;
+  private heldEvents: (HeldEvent & { data: string })[] | undefined;
+  /** The call that the user was asked about last */
+  private requestedCall: string | undefined;
+  /** Every call on this connection */
+  private calls = new Set<string>();
+  /** The calls before the user's last message: the AI SDK stops at an event that comes for one */
+  private earlierCalls: ReadonlySet<string> = new Set();
   // Counter for received audio chunks, used for logging/debugging stream completion statistics
   private audioChunkIndex = 0;
   private pcmBuffer: Int16Array[] = [];
@@ -130,12 +137,22 @@ export class EventReceiver {
   }
 
   /**
-   * Reset state for new conversation turn
+   * Reset state for a new connection
    */
   public reset(): void {
+    this.resetStream();
+    this.requestedCall = undefined;
+    this.calls.clear();
+    this.earlierCalls = new Set();
+  }
+
+  /**
+   * Reset state for the next stream of the same connection
+   */
+  private resetStream(): void {
     this.doneReceived = false;
     this.waitingForFinishStepAfterApproval = false;
-    this.heldMessages = undefined;
+    this.heldEvents = undefined;
     this.audioChunkIndex = 0;
     this.pcmBuffer = [];
     // this.currentController = null;
@@ -143,13 +160,20 @@ export class EventReceiver {
 
   /**
    * Start a new stream on the same connection, with what came since the last one was closed
+   *
+   * @param isNewMessage The user wrote a message; otherwise the stream goes on with the last one
    */
   public startNextStream(
     controller: ReadableStreamDefaultController<UIMessageChunkFromAISDKv6>,
+    isNewMessage: boolean,
   ): void {
-    const held = this.heldMessages ?? [];
-    this.reset();
-    for (const data of held) this.handleMessage(data, controller);
+    const events = eventsForNextStream(this.heldEvents ?? [], {
+      requestedCall: this.requestedCall,
+      isNewMessage,
+    });
+    this.resetStream();
+    if (isNewMessage) this.earlierCalls = new Set(this.calls);
+    for (const { data } of events) this.handleMessage(data, controller);
   }
 
   /**
@@ -197,6 +221,11 @@ export class EventReceiver {
   ): void {
     const jsonStr = data.substring(6).trim(); // Remove "data: " prefix
 
+    if (this.heldEvents && jsonStr === "[DONE]") {
+      this.heldEvents.push({ type: jsonStr, data });
+      return;
+    }
+
     // Handle [DONE] marker
     if (jsonStr === "[DONE]") {
       console.log("[Event Receiver] ╔═══════════════════════════════╗");
@@ -223,12 +252,6 @@ export class EventReceiver {
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
     const eventType = (chunk as any).type;
 
-    if (this.heldMessages && eventType !== "data-pcm") {
-      // A model can end its turn right after a tool call: that would end the next stream too early
-      if (eventType !== "finish") this.heldMessages.push(data);
-      return;
-    }
-
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
     const _toolName = (chunk as any).toolName;
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
@@ -238,6 +261,20 @@ export class EventReceiver {
     // biome-ignore lint/suspicious/noExplicitAny: Debug logging - chunk type varies by event
     const approvalId = (chunk as any).approvalId;
     const recipient = input?.recipient || "N/A";
+
+    if (eventType?.startsWith("tool-input-")) this.calls.add(toolCallId);
+
+    if (this.heldEvents && eventType !== "data-pcm") {
+      this.heldEvents.push({ type: eventType, toolCallId, data });
+      return;
+    }
+
+    if (this.earlierCalls.has(toolCallId)) {
+      console.log(
+        `[Event Receiver] Skipping ${eventType} for a call of an earlier message`,
+      );
+      return;
+    }
 
     if (eventType?.startsWith("tool-")) {
       console.log(
@@ -267,6 +304,8 @@ export class EventReceiver {
         "[Event Receiver] Enqueuing approval request, waiting for finish-step to close stream",
       );
       controller.enqueue(chunk as UIMessageChunkFromAISDKv6);
+
+      this.requestedCall = toolCallId;
 
       // Flag: Next finish-step chunk should close the stream
       this.waitingForFinishStepAfterApproval = true;
@@ -300,7 +339,7 @@ export class EventReceiver {
       // CRITICAL: Mark stream as done so transport creates new controller for approval response
       // Without this flag, transport reuses the closed controller and backend responses are lost
       this.doneReceived = true;
-      this.heldMessages = [];
+      this.heldEvents = [];
 
       // Reset flag
       this.waitingForFinishStepAfterApproval = false;

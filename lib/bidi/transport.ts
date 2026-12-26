@@ -429,7 +429,9 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
               // Save new controller reference (P4-T10)
               this.currentController = controller;
 
-              this.eventReceiver.startNextStream(controller);
+              // The AI SDK sends the assistant's message again when it has the user's verdict
+              const isNewMessage = options.messages.at(-1)?.role === "user";
+              this.eventReceiver.startNextStream(controller, isNewMessage);
             } else {
               // BIDI Blocking Mode: Stream still active (no [DONE] yet)
               // Reuse existing controller for approval/tool-output
