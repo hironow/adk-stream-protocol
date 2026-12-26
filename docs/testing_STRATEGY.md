@@ -21,7 +21,7 @@ just test-all
 
 # Python テスト
 just test-py         # unit + integration
-just test-py-e2e     # E2E（要バックエンドサーバー）
+just test-py-e2e     # E2E（起動中のサーバーを使う。本物の Gemini なら有料）
 
 # TypeScript テスト (Vitest)
 just test-ts         # 全vitest

@@ -2,41 +2,42 @@
 
 End-to-end tests for the ADK Stream Protocol.
 
-These tests require an external backend server. `BACKEND_PORT` says on which local port it runs (default: 8000).
+These tests talk to a backend server over the network, and compare its events with the recordings of the real Gemini in `fixtures/frontend/`.
+
+- By default they start their own server with the fake Gemini (`fake/gemini.py`) on a free port. This costs nothing, and `just verify` runs it.
+- With `E2E_SERVER=running` they use the server that is already running. `BACKEND_PORT` says on which local port (default: 8000). This costs money when that server uses the real Gemini.
 
 ## Directory Structure
 
 ```
 tests/e2e/
-├── requires_server/  # Tests connecting to localhost:8000 (BIDI/SSE)
+├── requires_server/  # Tests that talk to a server (BIDI/SSE)
 └── README.md
 ```
 
 ## Running E2E Tests
 
-**Before running:**
+**With the fake Gemini:**
 
 ```bash
-# Start the backend server
-just server
+uv run pytest tests/e2e -n 4
 ```
 
-**Run tests:**
+**With the real Gemini** (`ADK_MODEL_PROVIDER=gemini` in `.env.local`):
 
 ```bash
-# Using just command
-just test-py-e2e
-
-# Or directly
-uv run pytest tests/e2e/requires_server/ -n auto
+just server       # in one terminal
+just test-py-e2e  # in another one
 ```
+
+`E2E_REFRESH_FIXTURE=true` replaces the recordings. It works only with the real Gemini.
 
 ## Protocol Coverage
 
 | Protocol | Endpoint | Test Files |
 |----------|----------|------------|
-| BIDI | `ws://localhost:8000/live` | `*_bidi_*.py` |
-| SSE | `http://localhost:8000/stream` | `*_sse_*.py` |
+| BIDI | `/live` | `*_bidi_*.py` |
+| SSE | `/stream` | `*_sse_*.py` |
 
 ## Note
 

@@ -31,7 +31,7 @@ server port="8000" host="0.0.0.0":
 [group("development")]
 pdoc port="8888":
     @echo "Starting pdoc documentation server at http://localhost:{{port}}"
-    {{PDOC}} --port {{port}} ./adk_stream_protocol
+    ADK_MODEL_PROVIDER=fake {{PDOC}} --port {{port}} ./adk_stream_protocol
 
 # Run Next.js frontend development server
 [group("development")]
@@ -67,7 +67,7 @@ lint: lint-py lint-ts
 check: core-shell-gate check-py check-ts md-lint check-agents
     @echo "All checks passed."
 
-# Run every offline check, without fixing files (no server, no Gemini API call)
+# Run every offline check, without fixing files (no Gemini API call)
 [group("code")]
 verify: core-shell-gate verify-parallel mutation-sweep
     @echo "Verified."
@@ -122,10 +122,12 @@ verify-ruff:
 verify-mypy:
     uv run --frozen mypy .
 
-# The empty key skips the tests that call the paid Gemini API
+# The empty values win over .env.local: without a key, the tests that call the paid Gemini API are
+# skipped, and without E2E_SERVER, the E2E tests start their own server with the fake Gemini. They go
+# first, because one of them waits 30 seconds for an approval.
 [private]
 verify-pytest:
-    GOOGLE_API_KEY= uv run --frozen pytest tests/unit tests/integration tests/test_chunk_player.py -q -n 4
+    GOOGLE_API_KEY= E2E_SERVER= uv run --frozen pytest tests/e2e tests/unit tests/integration tests/test_chunk_player.py -q -n 4
 
 [private]
 verify-biome:
@@ -341,11 +343,11 @@ test-py:
     @echo "Running Python tests (no server required)..."
     uv run pytest tests/unit/ tests/integration/ -n auto
 
-# Run Python E2E tests (requires backend server on localhost:8000)
+# Run Python E2E tests against the server on localhost:8000 (costs money when it uses the real Gemini)
 [group("test-py")]
 test-py-e2e:
     @echo "Running Python E2E tests (requires backend server)..."
-    uv run pytest tests/e2e/requires_server/ -n auto
+    E2E_SERVER=running uv run pytest tests/e2e/requires_server/ -n auto
 
 
 # ============================================================================

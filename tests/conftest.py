@@ -84,7 +84,9 @@ def _backend_server_reachable() -> bool:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Auto-mark everything under tests/e2e/requires_server/."""
+    """Auto-mark everything under tests/e2e/requires_server/ that uses a running server."""
+    if os.environ.get("E2E_SERVER") != "running":
+        return  # tests/e2e/requires_server/conftest.py starts a server with the fake Gemini
     for item in items:
         if "requires_server" in item.path.parts:
             item.add_marker(pytest.mark.requires_api)
