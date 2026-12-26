@@ -871,6 +871,7 @@ def compare_raw_events(
 
 
 def save_frontend_fixture(
+    *,
     fixture_path: Path,
     description: str,
     mode: str,

@@ -1104,6 +1104,7 @@ class StreamProtocolConverter:
 
     async def finalize(  # noqa: PLR0913 - finalization needs many optional metadata params
         self,
+        *,
         usage_metadata: Any | None = None,
         error: Exception | None = None,
         finish_reason: Any | None = None,

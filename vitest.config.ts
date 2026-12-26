@@ -15,6 +15,8 @@ export default defineConfig({
     // Use forks pool for parallel execution
     // Each test file runs in separate process for clean isolation
     pool: "forks",
+    // Node 25+ defines its own localStorage, which hides the one from jsdom
+    execArgv: ["--no-experimental-webstorage"],
     // Give more time for cleanup to complete
     teardownTimeout: 10000,
     // vitest 4 removed `forks` / `forceExit` (they are not options of its
