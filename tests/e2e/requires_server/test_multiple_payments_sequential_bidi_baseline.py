@@ -7,19 +7,19 @@ Mode: BIDI (WebSocket)
 Tool: process_payment (requires approval) x2
 Transport: WebSocket (BIDI mode)
 
-Expected Flow (BIDI Sequential Execution):
+Expected Flow (one approval request after the other):
 Turn 1 (First Payment Confirmation):
 - User: "Aliceに30ドル、Bobに40ドル送金してください"
 - Backend:
-  - tool-input-start/available (process_payment #1 - Alice ONLY)
+  - tool-input-start/available (process_payment #1 - Alice)
   - tool-approval-request #1 (Alice)
-  [BLOCKS - Bob payment NOT generated yet]
+  [Bob's approval request waits for the decision on Alice]
 
 Turn 2 (First Payment Execution + Second Payment Confirmation):
 - User: Alice approval
 - Backend:
   - tool-output-available (process_payment #1 - Alice)
-  - tool-input-start/available (process_payment #2 - Bob) ← NOW generated
+  - tool-input-start/available (process_payment #2 - Bob)
   - tool-approval-request #2 (Bob)
   [BLOCKS - awaiting Bob approval]
 
@@ -30,8 +30,8 @@ Turn 3 (Second Payment Execution + Final Response):
   - text-delta/text-done (AI response)
   - [DONE]
 
-Note: The Gemini 2.5 live model asks for one tool at a time. From gemini-live-1 on, a model can ask
-for both payments at once, as in SSE mode: then Bob's request comes before Alice's result.
+Note: gemini-live-1 can call both payments at once: then Bob's call and request can come before
+Alice's result. The Gemini 2.5 live model calls the second one after the first result.
 """
 
 import asyncio
@@ -58,7 +58,7 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
     # Given: Frontend baseline fixture for BIDI sequential execution
     fixture_path = frontend_fixture_dir / "multiple-payments-sequential-bidi-baseline.json"
 
-    # Initial input: Multiple payments in single message (but BIDI executes sequentially)
+    # Initial input: Multiple payments in single message (BIDI asks for one approval at a time)
     initial_messages = [
         {
             "role": "user",
@@ -75,12 +75,14 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
     ) as websocket:
         print("\n=== BIDI MODE SEQUENTIAL EXECUTION TEST (2 PAYMENTS) ===")
         print("Expected: 3 turns (Alice approval → Bob approval → final response)")
-        print("BIDI executes tools SEQUENTIALLY, not in parallel\n")
+        print("BIDI asks for one approval at a time\n")
 
         all_events: list[str] = []
 
         # ===== TURN 1: First payment (Alice) confirmation =====
-        print("\n=== TURN 1: Sending request for 2 payments (only Alice will be generated) ===")
+        print(
+            "\n=== TURN 1: Sending request for 2 payments (only Alice's approval is asked for) ==="
+        )
         await websocket.send(json.dumps({"type": "message", "messages": initial_messages}))
         print("✓ Sent initial request")
 
@@ -118,10 +120,10 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
         # Count tool-approval-request events (should be 1 in BIDI mode)
         approval_requests_turn1 = [e for e in turn1_events if "tool-approval-request" in e]
         assert len(approval_requests_turn1) == 1, (
-            f"BIDI Turn 1: Expected 1 tool-approval-request (sequential execution), got {len(approval_requests_turn1)}"
+            f"BIDI Turn 1: Expected 1 tool-approval-request (one approval at a time), got {len(approval_requests_turn1)}"
         )
         print(
-            f"✓ Turn 1: Found {len(approval_requests_turn1)} tool-approval-request (Alice only, Bob not generated yet)"
+            f"✓ Turn 1: Found {len(approval_requests_turn1)} tool-approval-request (Alice only, Bob's waits)"
         )
 
         # ===== TURN 2: Alice approval → Alice execution + Bob confirmation =====
@@ -281,7 +283,7 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
         )
         print(f"✓ Total tool-approval-request events: {len(all_approval_requests)}")
 
-        print("\n✅ All 3 turns completed! BIDI sequential execution verified")
+        print("\n✅ All 3 turns completed! One approval after the other verified")
 
     # Save combined events (Turn 1 + Turn 2 + Turn 3) to fixture
     save_frontend_fixture(
@@ -292,6 +294,6 @@ async def test_multiple_payments_sequential_bidi_baseline(frontend_fixture_dir: 
         raw_events=all_events,
         expected_done_count=1,  # BIDI has 1 [DONE] marker (continuous stream)
         source="Backend E2E test capture",
-        scenario="User requests two payments (Alice 30ドル, Bob 40ドル) in single message - BIDI executes SEQUENTIALLY: Turn 1 (Alice approval request) → Turn 2 (Alice execution + Bob approval request) → Turn 3 (Bob execution + final response)",
-        note="This fixture demonstrates BIDI mode's sequential tool execution limitation (Gemini Live API behavior). Unlike SSE which generates both tool calls in parallel, BIDI generates tools one at a time due to types.Behavior.BLOCKING. This is a fundamental difference between SSE (generateContent API) and BIDI (Live API).",
+        scenario="User requests two payments (Alice 30ドル, Bob 40ドル) in single message - BIDI asks for one approval at a time: Turn 1 (Alice approval request) → Turn 2 (Alice execution + Bob approval request) → Turn 3 (Bob execution + final response)",
+        note="BIDI mode asks for the second approval after the decision on the first, also when the model calls both payments at once.",
     )

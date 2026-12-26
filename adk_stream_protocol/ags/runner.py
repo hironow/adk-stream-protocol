@@ -52,7 +52,7 @@ except ImportError:
 # Model names for different modes
 # Reference: https://ai.google.dev/gemini-api/docs/models
 SSE_MODEL = "gemini-3-flash-preview"  # For generateContent API (SSE streaming)
-BIDI_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"  # For Live API (native audio)
+BIDI_MODEL = "gemini-live-1"  # For Live API (native audio)
 
 # Note: ADK Agent doesn't support seed and temperature parameters
 # These would be used for deterministic responses if supported:
@@ -173,7 +173,7 @@ sse_agent = Agent(
 )
 
 # BIDI Agent: Uses Live API model for bidirectional streaming
-# Model can be configured via ADK_BIDI_MODEL env var, defaults to native-audio model for audio support
+# Model can be configured via ADK_BIDI_MODEL env var
 bidi_agent = Agent(
     name="adk_assistant_agent_bidi",
     model=bidi_model,

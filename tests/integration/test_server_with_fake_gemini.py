@@ -32,7 +32,7 @@ def spoken(events: list[dict[str, Any]]) -> str:
     return "".join(event["delta"] for event in events if event["type"] == "text-delta")
 
 
-@pytest.mark.parametrize("model", [BIDI_MODEL, "gemini-live-1"])
+@pytest.mark.parametrize("model", [BIDI_MODEL, "gemini-2.5-flash-native-audio-preview-12-2025"])
 def test_live_mode_asks_every_model_for_audio_with_its_text(
     monkeypatch: pytest.MonkeyPatch, model: str
 ) -> None:

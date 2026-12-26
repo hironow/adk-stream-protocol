@@ -32,7 +32,7 @@
       "data: {\"type\": \"text-delta\", \"id\": \"e59c0bbf-3a54-43df-9c10-15b0c60dcf88_output_text\", \"delta\": \"\\u5ea6\\u3067\"}\n\n",
       "data: {\"type\": \"text-delta\", \"id\": \"e59c0bbf-3a54-43df-9c10-15b0c60dcf88_output_text\", \"delta\": \"\\u3059\\u3002\"}\n\n",
       "data: {\"type\": \"text-end\", \"id\": \"e59c0bbf-3a54-43df-9c10-15b0c60dcf88_output_text\"}\n\n",
-      "data: {\"type\": \"finish\", \"finishReason\": \"stop\", \"messageMetadata\": {\"usage\": {\"promptTokens\": 1498, \"completionTokens\": null, \"totalTokens\": 1576}, \"audio\": {\"chunks\": 53, \"bytes\": 145920, \"sampleRate\": 24000, \"duration\": 3.04}, \"modelVersion\": \"gemini-2.5-flash-native-audio-preview-12-2025\"}}\n\n",
+      "data: {\"type\": \"finish\", \"finishReason\": \"stop\", \"messageMetadata\": {\"usage\": {\"promptTokens\": 1498, \"completionTokens\": null, \"totalTokens\": 1576}, \"audio\": {\"chunks\": 53, \"bytes\": 145920, \"sampleRate\": 24000, \"duration\": 3.04}, \"modelVersion\": \"gemini-live-1\"}}\n\n",
       "data: [DONE]\n\n"
     ],
     "expectedChunks": [
@@ -137,7 +137,7 @@
             "sampleRate": 24000,
             "duration": 3.04
           },
-          "modelVersion": "gemini-2.5-flash-native-audio-preview-12-2025"
+          "modelVersion": "gemini-live-1"
         }
       }
     ],
