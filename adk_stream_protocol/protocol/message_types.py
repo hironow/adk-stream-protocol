@@ -198,6 +198,12 @@ class ToolApproval(BaseModel):
     approved: bool | None = None  # None for "approval-requested", bool for "approval-responded"
     reason: str | None = None
 
+    @field_validator("approved", mode="before")
+    @classmethod
+    def deny_non_boolean(cls, value: Any) -> bool | None:
+        """Deny any value that is not a boolean: Pydantic would read "true" and 1 as True."""
+        return value if value is None or isinstance(value, bool) else False
+
 
 class ToolUsePart(BaseModel):
     """

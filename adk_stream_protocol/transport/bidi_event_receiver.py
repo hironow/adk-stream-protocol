@@ -393,8 +393,8 @@ class BidiEventReceiver:
         )
 
         # Extract approval status
-        # response_data is {"confirmed": True/False} from ai_sdk_v6_compat.py
-        approved = response_data.get("confirmed", False)
+        # response_data is unchecked JSON from the client: only the boolean True approves
+        approved = response_data.get("confirmed") is True
         logger.info(f"[BIDI-APPROVAL] Approval status: {approved}")
 
         # ===== GET PENDING LONG-RUNNING CALL DETAILS =====

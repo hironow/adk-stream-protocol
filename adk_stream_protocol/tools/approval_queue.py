@@ -143,8 +143,10 @@ class ApprovalQueue:
 
         Args:
             tool_call_id: Unique identifier for this tool call
-            approved: True if approved, False if denied
+            approved: True if approved. Any other value denies, because the verdict is
+                unchecked JSON from the client (the string "denied" is truthy).
         """
+        approved = approved is True
         logger.info("=" * 80)
         if approved:
             logger.info(f"[ApprovalQueue] ✅ APPROVAL submitted for: {tool_call_id}")
