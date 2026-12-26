@@ -46,14 +46,12 @@ async def load_frontend_fixture(fixture_path: Path) -> dict[str, Any]:
 
 async def send_sse_request(
     messages: list[dict[str, Any]],
-    backend_url: str = "http://localhost:8000/stream",
     api_key: str = "dev-key-12345",
 ) -> list[str]:
     """Send SSE request to backend and collect rawEvents.
 
     Args:
         messages: Message history to send
-        backend_url: Backend SSE endpoint URL
         api_key: API key for authentication (default: dev-key-12345)
 
     Returns:
@@ -64,7 +62,7 @@ async def send_sse_request(
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with client.stream(
             "POST",
-            backend_url,
+            sse_url(),
             json={"messages": messages},
             headers={"X-API-Key": api_key},
         ) as response:
@@ -991,7 +989,6 @@ def save_frontend_fixture(
 
 async def run_backend_fixture_test(
     fixture_path: Path,
-    backend_url: str | None = None,
 ) -> tuple[bool, str]:
     """Run complete backend fixture test.
 
@@ -1003,7 +1000,6 @@ async def run_backend_fixture_test(
 
     Args:
         fixture_path: Path to frontend fixture JSON file
-        backend_url: Backend URL (auto-detected from fixture mode if None)
 
     Returns:
         Tuple of (success, message)
@@ -1017,13 +1013,8 @@ async def run_backend_fixture_test(
     expected_done_count = fixture["output"]["expectedDoneCount"]
 
     # When: Send request to backend
-    if backend_url is None:
-        backend_url = (
-            sse_url() if mode == "sse" else bidi_url()
-        )
-
     if mode == "sse":
-        actual_events = await send_sse_request(input_messages, backend_url)
+        actual_events = await send_sse_request(input_messages)
     elif mode == "bidi":
         actual_events = await send_bidi_request(input_messages)
     else:

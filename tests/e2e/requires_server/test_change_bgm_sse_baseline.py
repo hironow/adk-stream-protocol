@@ -43,7 +43,6 @@ async def test_change_bgm_sse_baseline(frontend_fixture_dir: Path):
     # When: Send request to backend SSE endpoint
     actual_events = await send_sse_request(
         messages=input_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # Then: rawEvents should match expected (structure validation for dynamic AI responses)

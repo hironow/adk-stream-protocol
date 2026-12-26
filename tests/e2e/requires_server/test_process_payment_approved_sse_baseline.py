@@ -53,7 +53,6 @@ async def test_process_payment_approved_sse_baseline(frontend_fixture_dir: Path)
     # This sends the initial user message and expects confirmation request
     actual_events = await send_sse_request(
         messages=input_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # Then: rawEvents should match expected Turn 1 (with normalization)
@@ -124,7 +123,6 @@ async def test_process_payment_approved_sse_baseline(frontend_fixture_dir: Path)
     # Send Turn 2 request with approval
     turn2_events = await send_sse_request(
         messages=turn2_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # DEBUG: Print Turn 2 events

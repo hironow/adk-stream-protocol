@@ -60,7 +60,6 @@ async def test_multiple_payments_approved_sse_baseline(frontend_fixture_dir: Pat
     print("\n=== TURN 1: Sending multiple payment request (Alice 30ドル, Bob 40ドル) ===")
     turn1_events = await send_sse_request(
         messages=initial_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # DEBUG: Print Turn 1 events
@@ -157,7 +156,6 @@ async def test_multiple_payments_approved_sse_baseline(frontend_fixture_dir: Pat
 
     turn2_events = await send_sse_request(
         messages=turn2_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # DEBUG: Print Turn 2 events

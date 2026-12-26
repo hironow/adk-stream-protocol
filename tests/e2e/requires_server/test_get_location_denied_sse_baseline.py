@@ -54,7 +54,6 @@ async def test_get_location_denied_sse_baseline(frontend_fixture_dir: Path):
     # Note: Turn 2 (denial execution) is NOT yet implemented in this test.
     actual_events = await send_sse_request(
         messages=input_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # Then: rawEvents should match expected Turn 1
@@ -114,7 +113,6 @@ async def test_get_location_denied_sse_baseline(frontend_fixture_dir: Path):
     # Send Turn 2 request with denial
     turn2_events = await send_sse_request(
         messages=turn2_messages,
-        backend_url="http://localhost:8000/stream",
     )
 
     # DEBUG: Print Turn 2 events

@@ -2,7 +2,7 @@
 
 End-to-end tests for the ADK Stream Protocol.
 
-These tests require an external backend server running on `localhost:8000`.
+These tests require an external backend server. `BACKEND_PORT` says on which local port it runs (default: 8000).
 
 ## Directory Structure
 
