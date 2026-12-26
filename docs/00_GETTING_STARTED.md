@@ -160,6 +160,7 @@ For running with AI SDK v6 direct Gemini API connection (no backend needed):
 
 ```bash
 # .env.local
+ADK_MODEL_PROVIDER=gemini
 GOOGLE_GENERATIVE_AI_API_KEY=your_api_key_here
 BACKEND_MODE=gemini
 NEXT_PUBLIC_BACKEND_MODE=gemini
@@ -188,7 +189,7 @@ NEXT_PUBLIC_ADK_BACKEND_URL=http://localhost:8000
 **Important Notes:**
 
 - `ADK_MODEL_PROVIDER` names the model: `fake` (in memory, no cost), `gemini` (the paid API), or `ollama`.
-  The backend does not start without it.
+  All modes use it: without it the backend does not start, and Gemini Direct answers with an error.
 - ADK modes use `GOOGLE_API_KEY` (NOT `GOOGLE_GENERATIVE_AI_API_KEY`)
 - Backend runs on port 8000 by default
 - Frontend runs on port 3000 by default

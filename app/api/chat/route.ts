@@ -3,11 +3,13 @@ import {
   APICallError,
   convertToModelMessages,
   createUIMessageStreamResponse,
+  type LanguageModel,
   streamText,
   tool,
   toUIMessageStream,
 } from "ai";
 import { z } from "zod";
+import { fakeGemini } from "@/fake/gemini";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
 
 /** Logs a part of a conversation, and only when the setting asks for it. */
@@ -24,7 +26,30 @@ function logError(error: unknown) {
   logContent("Error", error);
 }
 
+/**
+ * The model that ADK_MODEL_PROVIDER names, as for the ADK backend.
+ * There is no default: nothing calls the paid API, or talks to the fake, by accident.
+ */
+function chooseModel(): LanguageModel | undefined {
+  const model = "gemini-3-flash-preview"; // Gemini 3 Flash Preview for generateContent API
+  switch (process.env.ADK_MODEL_PROVIDER) {
+    case "gemini":
+      return google(model);
+    case "fake":
+    case "ollama": // It is for ADK SSE mode only, and ADK BIDI mode uses the fake then, too
+      return fakeGemini(model);
+  }
+}
+
 export async function POST(req: Request) {
+  const model = chooseModel();
+  if (!model) {
+    const error =
+      "Set ADK_MODEL_PROVIDER in .env.local: fake (in memory, no cost) or gemini (calls the paid API)";
+    console.error(`[Gemini Direct] ${error}`);
+    return Response.json({ error }, { status: 500 });
+  }
+
   const body = await req.json();
   logContent("Received request body", JSON.stringify(body, null, 2));
 
@@ -78,7 +103,7 @@ export async function POST(req: Request) {
   // convertToModelMessages handles the parts of a UI message directly.
   // It supports text, file, tool (debug only), and other part types.
   const result = streamText({
-    model: google("gemini-3-flash-preview"), // Gemini 3 Flash Preview for generateContent API
+    model,
     messages: await convertToModelMessages(messages),
     tools: {
       get_current_time: getCurrentTimeTool,

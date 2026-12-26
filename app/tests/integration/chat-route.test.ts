@@ -1,7 +1,7 @@
 /**
  * Integration Test: /api/chat (Gemini Direct mode)
  *
- * Runs the route handler with the real AI SDK and the real Google provider.
+ * Runs the route handler with the real AI SDK, and with the real Google provider or the fake model.
  * MSW answers every request, so nothing leaves this machine.
  */
 
@@ -69,14 +69,17 @@ function recordConsole(): () => string {
   return () => inspect(lines, { depth: null, maxStringLength: null });
 }
 
-async function chat(parts: object[]): Promise<string> {
-  const response = await POST(
+function post(parts: object[]): Promise<Response> {
+  return POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
       body: JSON.stringify({ messages: [{ id: "1", role: "user", parts }] }),
     }),
   );
-  return response.text();
+}
+
+async function chat(parts: object[]): Promise<string> {
+  return (await post(parts)).text();
 }
 
 describe("/api/chat", () => {
@@ -90,6 +93,7 @@ describe("/api/chat", () => {
     geminiFails = false;
     internalRequests = 0;
     vi.stubEnv("LOG_CONVERSATION_CONTENT", undefined);
+    vi.stubEnv("ADK_MODEL_PROVIDER", "gemini");
   });
 
   afterEach(() => {
@@ -113,7 +117,79 @@ describe("/api/chat", () => {
     );
   });
 
-  it("does not fetch an internal address that a message names", async () => {
+  it.each([
+    undefined,
+    "",
+    "x",
+  ])("calls no model when the setting is %j", async (provider) => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", provider);
+
+    // when
+    const response = await post([{ type: "text", text: "Hi" }]);
+
+    // then
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("ADK_MODEL_PROVIDER");
+    expect(geminiRequests).toHaveLength(0);
+  });
+
+  it.each([
+    "fake",
+    "ollama",
+  ])("answers without Gemini when the setting is %s", async (provider) => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", provider);
+
+    // when
+    const stream = await chat([{ type: "text", text: "What is 2+2?" }]);
+
+    // then
+    expect(stream).toContain('"delta":"偽モデルの応答です。4"');
+    expect(stream).toContain('"finishReason":"stop"');
+    expect(geminiRequests).toHaveLength(0);
+  });
+
+  it.each([
+    "1.5+2",
+    "2+3.5",
+    "-2+3",
+    "1+2+3",
+    "1 + 2 + 3",
+    "1+2  + 3",
+    "1+2-3",
+    "1,000+2",
+  ])("gives no wrong sum for %s", async (question) => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", "fake");
+
+    // when
+    const stream = await chat([{ type: "text", text: question }]);
+
+    // then
+    expect(stream).toContain('"delta":"偽モデルの応答です。"');
+  });
+
+  it("runs the tool that the fake model calls", async () => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", "fake");
+
+    // when
+    const stream = await chat([{ type: "text", text: "What time is it?" }]);
+
+    // then
+    expect(stream).toContain('"toolName":"get_current_time"');
+    expect(stream).toContain('"output":{"datetime":');
+    expect(stream).toContain('"finishReason":"tool-calls"');
+  });
+
+  it.each([
+    "gemini",
+    "fake",
+  ])("does not fetch an internal address that a message names (%s)", async (provider) => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", provider);
+
     // when
     const stream = await chat([
       { type: "text", text: "What is in this picture?" },

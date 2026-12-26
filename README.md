@@ -148,19 +148,22 @@ cp .env.example .env.local
 
 Edit `.env.local`:
 
+`ADK_MODEL_PROVIDER` names the model behind all modes. Without it the backend does not start, and Gemini Direct answers with an error.
+
+- `fake`: a small model in memory (`fake/`). It needs no key and costs nothing.
+- `gemini`: the real Gemini. Every request costs money.
+- `ollama`: a model on an Ollama server, for ADK SSE only (see below).
+
 **For Gemini Direct:**
 
 ```env
+ADK_MODEL_PROVIDER=gemini
 GOOGLE_GENERATIVE_AI_API_KEY=your_api_key_here
 BACKEND_MODE=gemini
 NEXT_PUBLIC_BACKEND_MODE=gemini
 ```
 
-**For ADK SSE/BIDI:** `ADK_MODEL_PROVIDER` names the model. The backend does not start without it.
-
-- `fake`: a small model in memory (`fake/gemini.py`). It needs no key and costs nothing.
-- `gemini`: the real Gemini. Every request costs money.
-- `ollama`: a model on an Ollama server (see below).
+**For ADK SSE/BIDI:**
 
 ```env
 ADK_MODEL_PROVIDER=gemini
@@ -171,7 +174,7 @@ ADK_BACKEND_URL=http://localhost:8000
 NEXT_PUBLIC_ADK_BACKEND_URL=http://localhost:8000
 ```
 
-**For ADK SSE with a model on an Ollama server** (it must support tools; ADK BIDI uses the fake):
+**For ADK SSE with a model on an Ollama server** (it must support tools; the other modes use the fake):
 
 ```env
 ADK_MODEL_PROVIDER=ollama
