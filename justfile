@@ -101,7 +101,7 @@ mutation-sweep: mutation-sweep-py mutation-sweep-ts
 [private]
 mutation-sweep-py:
     GOOGLE_API_KEY= PYTEST_ADDOPTS='-n 0' {{MUTATION_SWEEP}} -lang python -uv "$(command -v uv)" -module . \
-        -package ./adk_stream_protocol/core -tests ./tests/unit/test_approval_core.py \
+        -package ./adk_stream_protocol/core -tests ./tests/unit/core \
         -survivors adk_stream_protocol/core/mutation-survivors.txt -workers 4
 
 [private]

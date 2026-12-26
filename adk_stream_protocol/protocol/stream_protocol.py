@@ -27,6 +27,7 @@ from google.adk.events import Event
 from google.genai import types
 from loguru import logger
 
+from adk_stream_protocol.core.tool_result import tool_error
 from adk_stream_protocol.testing.chunk_logger import Mode, chunk_logger
 
 
@@ -814,28 +815,12 @@ class StreamProtocolConverter:
 
         output = function_response.response
 
-        # Check if function response contains error
-        # ADK tool errors often have { "error": "...", "success": false } structure
-        is_error = False
-        error_message = None
-
-        if isinstance(output, dict):
-            # Pattern 1: success=false (common in tool implementations)
-            if output.get("success") is False:
-                is_error = True
-                error_message = output.get("error", "Unknown tool error")
-            # Pattern 2: error field present without result field
-            elif "error" in output and output.get("result") is None:
-                is_error = True
-                error_message = output.get("error", "Unknown tool error")
+        error_message = tool_error(output)
 
         # Suppress ADK confirmation error
         # When ADK generates RequestConfirmation, it sends an error FunctionResponse
         # We suppress this because adk_request_confirmation is exposed as a normal tool call
-        if (
-            is_error
-            and error_message == "This tool call requires confirmation, please approve or reject."
-        ):
+        if error_message == "This tool call requires confirmation, please approve or reject.":
             logger.info(
                 f"[ADK Confirmation] Suppressing confirmation error for {tool_name} "
                 f"(handled by adk_request_confirmation tool call)"
@@ -843,12 +828,12 @@ class StreamProtocolConverter:
             return []
 
         # Send error event if error detected
-        if is_error:
+        if error_message is not None:
             event = self.format_sse_event(
                 {
                     "type": "tool-output-error",
                     "toolCallId": tool_call_id,
-                    "errorText": str(error_message),
+                    "errorText": error_message,
                 }
             )
             logger.error(f"[TOOL ERROR] {tool_name}: {error_message}")
