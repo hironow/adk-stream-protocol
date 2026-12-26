@@ -148,9 +148,10 @@ async def get_weather(location: str) -> dict[str, Any]:
                         "note": "Failed to fetch weather data from API",
                     }
     except Exception as e:
-        logger.error(f"Tool call: get_weather({location}) exception: {e!s}")
+        # The text of the error can hold the URL, and the URL holds the API key
+        logger.error(f"[get_weather] {type(e).__name__}")
         return {
-            "error": str(e),
+            "error": type(e).__name__,
             "location": location,
             "note": "Exception occurred while fetching weather data",
         }
