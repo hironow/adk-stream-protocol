@@ -5,10 +5,12 @@
  * MSW answers every request, so nothing leaves this machine.
  */
 
+import { inspect } from "node:util";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -21,6 +23,7 @@ import { POST } from "../../api/chat/route";
 const INTERNAL_FILE = "http://127.0.0.1/internal.png";
 
 let geminiRequests: any[] = [];
+let geminiFails = false;
 let internalRequests = 0;
 
 const server = setupServer(
@@ -28,6 +31,12 @@ const server = setupServer(
     "https://generativelanguage.googleapis.com/*",
     async ({ request }) => {
       geminiRequests.push(await request.json());
+      if (geminiFails) {
+        return HttpResponse.json(
+          { error: { code: 400, message: "bad request", status: "INVALID" } },
+          { status: 400 },
+        );
+      }
       const answer = {
         candidates: [
           {
@@ -49,6 +58,17 @@ const server = setupServer(
   }),
 );
 
+/** Everything that the route writes to the console of the server from now on. */
+function recordConsole(): () => string {
+  const lines: unknown[][] = [];
+  for (const level of ["log", "warn", "error"] as const) {
+    vi.spyOn(console, level).mockImplementation((...line) => {
+      lines.push(line);
+    });
+  }
+  return () => inspect(lines, { depth: null, maxStringLength: null });
+}
+
 async function chat(parts: object[]): Promise<string> {
   const response = await POST(
     new Request("http://localhost/api/chat", {
@@ -67,7 +87,13 @@ describe("/api/chat", () => {
 
   beforeEach(() => {
     geminiRequests = [];
+    geminiFails = false;
     internalRequests = 0;
+    vi.stubEnv("LOG_CONVERSATION_CONTENT", undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(() => {
@@ -98,5 +124,53 @@ describe("/api/chat", () => {
     expect(internalRequests).toBe(0);
     expect(geminiRequests).toHaveLength(0);
     expect(stream).toContain('"type":"error"');
+  });
+
+  it.each([
+    false,
+    true,
+  ])("keeps the message out of the log (Gemini fails: %s)", async (fails) => {
+    // given
+    geminiFails = fails;
+    const written = recordConsole();
+
+    // when
+    const stream = await chat([{ type: "text", text: "I live in Kyoto" }]);
+
+    // then
+    expect(stream).toContain(fails ? '"type":"error"' : "Hello from Gemini");
+    expect(JSON.stringify(geminiRequests)).toContain("Kyoto");
+    expect(written()).not.toContain("Kyoto");
+    expect(written().includes("AI_APICallError 400")).toBe(fails);
+  });
+
+  it("keeps a message that it cannot read out of the log", async () => {
+    // given
+    const written = recordConsole();
+
+    // when
+    const response = await POST(
+      new Request("http://localhost/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ messages: "I live in Kyoto" }),
+      }),
+    );
+
+    // then
+    expect(response.status).toBe(400);
+    expect(written()).toContain("Invalid messages");
+    expect(written()).not.toContain("Kyoto");
+  });
+
+  it("logs the message when the setting asks for it", async () => {
+    // given
+    vi.stubEnv("LOG_CONVERSATION_CONTENT", "true");
+    const written = recordConsole();
+
+    // when
+    await chat([{ type: "text", text: "I live in Kyoto" }]);
+
+    // then
+    expect(written()).toContain("Kyoto");
   });
 });
