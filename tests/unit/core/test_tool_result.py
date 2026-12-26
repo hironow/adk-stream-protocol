@@ -14,6 +14,16 @@ from adk_stream_protocol.core.tool_result import tool_error
         ({"error": "not found"}, "not found"),
         ({"error": "not found", "result": None}, "not found"),
         ({"error": {"code": 404}}, "{'code': 404}"),
+        ({"isError": True, "content": [{"type": "text", "text": "disk full"}]}, "disk full"),
+        (
+            {
+                "isError": True,
+                "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}],
+            },
+            "a\nb",
+        ),
+        ({"isError": True, "content": [{"type": "image", "data": ""}]}, "Unknown tool error"),
+        ({"isError": True, "content": []}, "Unknown tool error"),
     ],
 )
 def test_a_failed_tool_has_an_error(output: object, error: str) -> None:
@@ -27,6 +37,8 @@ def test_a_failed_tool_has_an_error(output: object, error: str) -> None:
         {"success": True, "result": "sunny"},
         {"result": "sunny"},
         {"result": "sunny", "error": "stale cache"},
+        {"isError": False, "content": [{"type": "text", "text": "saved"}]},
+        {"isError": False, "content": [], "success": False, "error": "a field of the server"},
         {},
         None,
         "error",

@@ -28,11 +28,13 @@ try:
     from fake.gemini import FakeGemini
 
     from .ollama_llm import OllamaLlm
+    from .remote_mcp import remote_mcp_tools
     from .tools import change_bgm, get_location, get_weather, process_payment
 except ImportError:
     # adk web finds only the files in ags/; fake/ is at the root of the repository
     sys.path.append(str(Path(__file__).parents[2]))
     from ollama_llm import OllamaLlm  # type: ignore[no-redef,import-not-found]
+    from remote_mcp import remote_mcp_tools  # type: ignore[import-not-found,no-redef]
 
     from fake.gemini import FakeGemini
     from tools import (  # type: ignore[no-redef,attr-defined]
@@ -94,6 +96,8 @@ SSE_TOOLS = [
     FunctionTool(
         get_location, require_confirmation=True
     ),  # User location retrieval with ADK native confirmation
+    # Not in BIDI_TOOLS: ADK cannot ask for the approval of these calls in live mode
+    *remote_mcp_tools(os.getenv("MCP_SERVER_URL")),
 ]
 
 # ========= BIDI Tools Definition ==========
