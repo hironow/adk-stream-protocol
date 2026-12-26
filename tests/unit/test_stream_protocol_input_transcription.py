@@ -277,3 +277,38 @@ class TestInputTranscription:
         assert len(transcription_event_types) == 0, (
             f"Unexpected transcription events: {transcription_event_types}"
         )
+
+    async def test_whole_text_after_its_pieces_is_not_sent_again(self) -> None:
+        """ADK sends each piece, and then the whole text with finished=True."""
+        # given
+        converter = StreamProtocolConverter()
+        speech = [
+            [("京都の", False), ("天気は？", False), ("京都の天気は？", True)],
+            [("はい", True)],
+            [("はい", True)],
+        ]
+
+        # when
+        blocks = []
+        for utterance in speech:
+            events = [
+                parse_sse_event(sse_event)
+                for text, finished in utterance
+                async for sse_event in converter._convert_event(
+                    create_custom_event(
+                        content=None,
+                        turn_complete=False,
+                        input_transcription=MockTranscription(text, finished=finished),
+                        output_transcription=None,
+                        error_code=None,
+                    )
+                )
+            ]
+            blocks.append([event.get("delta", event["type"]) for event in events])
+
+        # then
+        assert blocks == [
+            ["start", "text-start", "京都の", "天気は？", "text-end"],
+            ["text-start", "はい", "text-end"],
+            ["text-start", "はい", "text-end"],
+        ]

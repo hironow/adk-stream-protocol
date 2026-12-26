@@ -287,6 +287,8 @@ class StreamProtocolConverter:
         # Track input transcription text blocks (user audio input in BIDI mode)
         self._input_text_block_id: str | None = None
         self._input_text_block_started = False
+        self._input_transcription_pieces = ""
+
         # Track output transcription text blocks (AI audio response in native-audio models)
         self._output_text_block_id: str | None = None
         self._output_text_block_started = False
@@ -493,20 +495,27 @@ class StreamProtocolConverter:
         if not self._input_text_block_started:
             self._input_text_block_id = f"{self.message_id}_input_text"
             self._input_text_block_started = True
+            self._input_transcription_pieces = ""
             events.append(
                 self.format_sse_event({"type": "text-start", "id": self._input_text_block_id})
             )
 
         # Send text-delta with the transcription text (AI SDK v6 protocol)
-        events.append(
-            self.format_sse_event(
-                {
-                    "type": "text-delta",
-                    "id": self._input_text_block_id,
-                    "delta": transcription.text,
-                }
+        if not repeats_the_pieces(
+            transcription.text,
+            finished=bool(getattr(transcription, "finished", None)),
+            pieces=self._input_transcription_pieces,
+        ):
+            self._input_transcription_pieces += transcription.text
+            events.append(
+                self.format_sse_event(
+                    {
+                        "type": "text-delta",
+                        "id": self._input_text_block_id,
+                        "delta": transcription.text,
+                    }
+                )
             )
-        )
 
         # Send text-end if transcription is finished
         if hasattr(transcription, "finished") and transcription.finished:
