@@ -241,6 +241,13 @@ Transcription(
 | `liveSessionResumptionUpdate` | ❌ Not implemented | TBD | Low | Session resumption state |
 | `liveSessionId` | ❌ Not implemented | TBD | Low | Live session identifier (added by ADK 1.34) |
 | `goAway` | ❌ Not implemented | TBD | Medium | Live API imminent-disconnect notice, BIDI reconnect UX (added by ADK 1.34) |
+| `interactionStatus` | ❌ Not implemented | TBD | Medium | Tells whether more model turns follow a `turnComplete`, newer Live models only (added by ADK 2) |
+| `voiceActivity` | ❌ Not implemented | TBD | Medium | Live API voice activity signal, BIDI UX (added by ADK 2) |
+| `cacheCreationTokenCount` | ❌ Not implemented | TBD | Low | Prompt cache write count, also in `usageMetadata` (added by ADK 2) |
+| `environmentId` | ❌ Not implemented | TBD | Low | Interactions API execution environment ID (added by ADK 2) |
+| `isolationScope` | ❌ Not implemented | TBD | Low | ADK workflow task scope (added by ADK 2) |
+| `nodeInfo` | ❌ Not implemented | TBD | Low | ADK workflow node metadata (added by ADK 2) |
+| `output` | ❌ Not implemented | TBD | Low | ADK workflow node output, unused by this app's agents (added by ADK 2) |
 | `errorCode` | ✅ Implemented (2025-12-13) | `error` event (immediate detection) | Critical | Error signaling (stream_protocol.py:181-187) |
 | `errorMessage` | ✅ Implemented (2025-12-13) | `error` event (immediate detection) | Critical | Error details (stream_protocol.py:181-187) |
 | `interrupted` | ❌ Not implemented | TBD | Medium | Interruption signal |
@@ -273,6 +280,13 @@ Transcription(
 | `thoughtSignature` | ❌ Not implemented | TBD | Low | Thought verification |
 | `mediaResolution` | ❌ Not implemented | TBD | Low | Media resolution info |
 | `partMetadata` | ❌ Not implemented | TBD | Low | Custom per-part metadata, e.g. source file tracking (added by google-genai for ADK 1.34) |
+| `audioTranscription` | ❌ Not implemented | TBD | Medium | Transcription of an audio part, the app reads the Event transcriptions instead (added by google-genai for ADK 2) |
+| `audioMetadata` | ❌ Not implemented | TBD | Low | Input-only audio metadata (added by google-genai for ADK 2) |
+| `documentMetadata` | ❌ Not implemented | TBD | Low | Input-only document metadata (added by google-genai for ADK 2) |
+| `imageMetadata` | ❌ Not implemented | TBD | Low | Input-only image metadata (added by google-genai for ADK 2) |
+| `mediaProcessing` | ❌ Not implemented | TBD | Low | Input-only video processing strategy (added by google-genai for ADK 2) |
+| `speechMetadata` | ❌ Not implemented | TBD | Low | Speaker and style for speech generation (added by google-genai for ADK 2) |
+| `spreadsheetMetadata` | ❌ Not implemented | TBD | Low | Input-only spreadsheet metadata (added by google-genai for ADK 2) |
 
 ---
 

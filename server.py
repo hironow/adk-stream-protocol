@@ -600,7 +600,7 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         # - With compression: Unlimited session duration (both platforms)
         run_config = RunConfig(
             streaming_mode=StreamingMode.BIDI,
-            response_modalities=["AUDIO"],
+            response_modalities=[types.Modality.AUDIO],
             input_audio_transcription=types.AudioTranscriptionConfig(),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             session_resumption=types.SessionResumptionConfig() if use_vertexai else None,
@@ -623,7 +623,7 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         # - With compression: Unlimited session duration (both platforms)
         run_config = RunConfig(
             streaming_mode=StreamingMode.BIDI,
-            response_modalities=["TEXT"],
+            response_modalities=[types.Modality.TEXT],
             input_audio_transcription=None,
             output_audio_transcription=None,
             session_resumption=types.SessionResumptionConfig() if use_vertexai else None,

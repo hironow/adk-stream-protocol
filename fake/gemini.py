@@ -46,9 +46,7 @@ class FakeGemini(BaseLlm):
         )
 
     @contextlib.asynccontextmanager
-    async def connect(  # type: ignore[override]  # ADK 1 leaves the context manager out of the type
-        self, llm_request: LlmRequest
-    ) -> AsyncIterator[BaseLlmConnection]:
+    async def connect(self, llm_request: LlmRequest) -> AsyncIterator[BaseLlmConnection]:
         """Open a live conversation."""
         yield _FakeLiveConnection(self.model)
 

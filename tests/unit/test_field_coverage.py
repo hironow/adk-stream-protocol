@@ -42,6 +42,8 @@ DOCUMENTED_EVENT_FIELDS = {
     "interrupted": "Medium priority: BIDI UX feature for user interruption",
     "turnCompleteReason": "Medium priority: why the turn completed, companion to turnComplete (added by ADK 1.34)",
     "goAway": "Medium priority: Live API imminent-disconnect notice, BIDI reconnect UX (added by ADK 1.34)",
+    "interactionStatus": "Medium priority: tells whether more model turns follow a turnComplete, newer Live models only (added by ADK 2)",
+    "voiceActivity": "Medium priority: Live API voice activity signal, BIDI UX (added by ADK 2)",
 }
 
 # Internal/metadata fields (low priority, documented why skipped)
@@ -50,14 +52,19 @@ METADATA_EVENT_FIELDS = {
     "author": "Message author metadata (not displayed)",
     "avgLogprobs": "Advanced feature: average log probabilities",
     "branch": "ADK conversation branching (not in AI SDK v6)",
+    "cacheCreationTokenCount": "Prompt cache write count, also in usageMetadata (added by ADK 2)",
     "customMetadata": "User-defined metadata",
+    "environmentId": "Interactions API execution environment ID (added by ADK 2)",
     "id": "Event ID (internal)",
     "interactionId": "Interactions API state management ID (added in ADK 1.21.0)",
     "invocationId": "Invocation tracking ID",
+    "isolationScope": "ADK workflow task scope (internal, added by ADK 2)",
     "liveSessionId": "Live session identifier (internal, added by ADK 1.34)",
     "liveSessionResumptionUpdate": "Live session state sync",
     "logprobsResult": "Advanced feature: token log probabilities",
     "longRunningToolIds": "ADK long-running tool tracking",
+    "nodeInfo": "ADK workflow node metadata (internal, added by ADK 2)",
+    "output": "ADK workflow node output, unused by this app's agents (added by ADK 2)",
     "partial": "Partial event flag (internal)",
     "timestamp": "Event timestamp (internal)",
 }
@@ -80,6 +87,7 @@ IMPLEMENTED_PART_FIELDS = {
 
 # Part fields documented but not implemented
 DOCUMENTED_PART_FIELDS = {
+    "audioTranscription": "Medium priority: transcription of an audio part, the app reads the Event transcriptions instead (added by google-genai for ADK 2)",
     "fileData": "Medium priority: Multi-modal file support (GCS URLs)",
     "videoMetadata": "Low priority: Video-specific metadata",
     "toolCall": "Medium priority: server-side tool call flow, unused by this app's agents (added by google-genai for ADK 1.34)",
@@ -88,8 +96,14 @@ DOCUMENTED_PART_FIELDS = {
 
 # Part metadata fields
 METADATA_PART_FIELDS = {
+    "audioMetadata": "Input-only audio metadata (added by google-genai for ADK 2)",
+    "documentMetadata": "Input-only document metadata (added by google-genai for ADK 2)",
+    "imageMetadata": "Input-only image metadata (added by google-genai for ADK 2)",
+    "mediaProcessing": "Input-only video processing strategy (added by google-genai for ADK 2)",
     "mediaResolution": "Media resolution info (not forwarded)",
     "partMetadata": "Custom per-part metadata, e.g. source file tracking (not forwarded)",
+    "speechMetadata": "Speaker and style for speech generation (added by google-genai for ADK 2)",
+    "spreadsheetMetadata": "Input-only spreadsheet metadata (added by google-genai for ADK 2)",
     "thoughtSignature": "Advanced: Thought verification signature",
     "value": "Unknown purpose - needs investigation",
 }
