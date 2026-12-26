@@ -223,7 +223,7 @@ async def root():
 @app.get("/health")
 async def health():
     """Health check endpoint"""
-    return {"status": "healthy"}
+    return {"status": "healthy", "model_provider": os.environ["ADK_MODEL_PROVIDER"]}
 
 
 @app.post("/clear-sessions")

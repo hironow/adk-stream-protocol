@@ -10,6 +10,10 @@ import server
 from adk_stream_protocol.ags import BIDI_MODEL
 
 
+def test_health_names_the_model_provider() -> None:
+    assert TestClient(server.app).get("/health").json()["model_provider"] == "fake"
+
+
 def test_live_mode_asks_for_audio_and_sends_the_answer_of_the_fake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

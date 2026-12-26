@@ -26,7 +26,7 @@ curl http://localhost:8000/
 # {"service": "ADK Data Protocol Server", "status": "running"}
 
 curl http://localhost:8000/health
-# {"status": "healthy"}
+# {"status": "healthy", "model_provider": "gemini"}
 ```
 
 ### 2. 最初のメッセージ送信 (SSE)
@@ -75,7 +75,7 @@ data: [DONE]
 **Response:**
 
 ```json
-{"status": "healthy"}
+{"status": "healthy", "model_provider": "gemini"}
 ```
 
 ---

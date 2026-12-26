@@ -900,7 +900,8 @@ def save_frontend_fixture(
     3. Writing JSON file to fixtures/frontend/ directory
 
     Note: Fixture updates are controlled by E2E_REFRESH_FIXTURE environment variable.
-    Only saves fixture when E2E_REFRESH_FIXTURE=true to prevent accidental overwrites.
+    Only saves fixture when E2E_REFRESH_FIXTURE=true to prevent accidental overwrites,
+    and only the answers of the real Gemini.
 
     Args:
         fixture_path: Path to save fixture JSON file (e.g., fixtures/frontend/xxx.json)
@@ -921,6 +922,9 @@ def save_frontend_fixture(
             f"Skipping fixture save (E2E_REFRESH_FIXTURE not enabled): {fixture_path.name}"
         )
         return
+    health = httpx.get(f"http://{_backend_address()}/health").json()
+    if health.get("model_provider") != "gemini":
+        raise RuntimeError(f"Fixtures record the real Gemini, but the server says {health}")
 
     # Filter audio chunks from raw events to ensure test consistency
     # (MockWebSocket will replay these events, so they must match expectedChunks)
