@@ -18,7 +18,6 @@ This ensures protocol consistency across all modes.
 import base64
 import enum
 import json
-import traceback
 import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -30,6 +29,7 @@ from loguru import logger
 from adk_stream_protocol.core.live_turn import is_answer_complete
 from adk_stream_protocol.core.tool_result import tool_error
 from adk_stream_protocol.core.transcription import repeats_the_pieces
+from adk_stream_protocol.logging_config import content_for_log, error_for_log
 from adk_stream_protocol.testing.chunk_logger import Mode, chunk_logger
 
 
@@ -339,7 +339,9 @@ class StreamProtocolConverter:
         """
         if hasattr(event, "error_code") and event.error_code:
             error_message = getattr(event, "error_message", None) or "Unknown error"
-            logger.error(f"[ERROR] ADK error detected: {event.error_code} - {error_message}")
+            logger.error(
+                f"[ERROR] ADK error detected: {event.error_code} - {content_for_log(error_message)}"
+            )
             return self.format_sse_event(
                 {"type": "error", "errorText": f"{event.error_code}: {error_message}"}
             )
@@ -383,9 +385,7 @@ class StreamProtocolConverter:
                 and hasattr(part, "text")
                 and part.text
             ):
-                logger.info(
-                    f"[THOUGHT PART] Processing thought text: length={len(part.text)}, preview='{part.text[:50]}...'"
-                )
+                logger.info(f"[THOUGHT PART] Processing thought text: {content_for_log(part.text)}")
                 # Accumulate reasoning text to filter duplicate text-delta
                 self._accumulated_reasoning_texts.append(part.text)
                 events.extend(self._process_thought_part(part.text))
@@ -398,7 +398,7 @@ class StreamProtocolConverter:
                 if not should_skip:
                     thought_value = getattr(part, "thought", None)
                     logger.info(
-                        f"[TEXT PART] Processing text (thought={thought_value}): length={len(part.text)}, preview='{part.text[:50]}...'"
+                        f"[TEXT PART] Processing text (thought={thought_value}): {content_for_log(part.text)}"
                     )
                     events.extend(self._process_text_part(part.text))
 
@@ -449,8 +449,8 @@ class StreamProtocolConverter:
         if text == accumulated_reasoning:
             logger.info(
                 f"[TEXT PART] Filtering duplicate text-delta (matches concatenated reasoning): "
-                f"length={len(text)}, reasoning_parts={len(self._accumulated_reasoning_texts)}, "
-                f"preview='{text[:50]}...'"
+                f"reasoning_parts={len(self._accumulated_reasoning_texts)}, "
+                f"text={content_for_log(text)}"
             )
             return True
 
@@ -459,7 +459,7 @@ class StreamProtocolConverter:
             if text == reasoning_text:
                 logger.info(
                     f"[TEXT PART] Filtering duplicate text-delta (matches reasoning[{idx}]): "
-                    f"length={len(text)}, preview='{text[:50]}...'"
+                    f"{content_for_log(text)}"
                 )
                 return True
 
@@ -488,7 +488,7 @@ class StreamProtocolConverter:
             return events
 
         logger.debug(
-            f"[INPUT TRANSCRIPTION] text='{transcription.text}', finished={getattr(transcription, 'finished', None)}"
+            f"[INPUT TRANSCRIPTION] text={content_for_log(transcription.text)}, finished={getattr(transcription, 'finished', None)}"
         )
 
         # Send text-start if this is the first transcription chunk
@@ -554,7 +554,7 @@ class StreamProtocolConverter:
             f"[OUTPUT TRANSCRIPTION] text_length={text_length}, "
             f"finished={finished}, "
             f"accumulated_length={len(self._output_transcription_accumulated)}, "
-            f"text_preview='{transcription.text[:100]}...'"
+            f"text={content_for_log(transcription.text)}"
         )
 
         if repeats_the_pieces(
@@ -749,7 +749,9 @@ class StreamProtocolConverter:
         tool_call_id = function_call.id
         tool_args = dict(function_call.args) if function_call.args else {}
 
-        logger.debug(f"[TOOL CALL] {tool_name}(id={tool_call_id}, args={tool_args})")
+        logger.debug(
+            f"[TOOL CALL] {tool_name}(id={tool_call_id}, args={content_for_log(tool_args)})"
+        )
 
         # adk_request_confirmation is treated as a regular tool call
         # No special processing needed here - frontend handles it via lib/adk_compat.ts
@@ -762,7 +764,7 @@ class StreamProtocolConverter:
 
         # Debug: Log tool_args for adk_request_confirmation
         if tool_name == "adk_request_confirmation":
-            logger.info(f"[DEBUG] adk_request_confirmation tool_args: {tool_args}")
+            logger.info(f"[DEBUG] adk_request_confirmation tool_args: {content_for_log(tool_args)}")
 
         # For adk_request_confirmation: Send ONLY tool-approval-request (AI SDK v6 standard)
         # Do NOT send tool-input-* events - adk_request_confirmation is internal, not exposed to frontend
@@ -849,10 +851,13 @@ class StreamProtocolConverter:
                     "errorText": error_message,
                 }
             )
-            logger.error(f"[TOOL ERROR] {tool_name}: {error_message}")
+            logger.error(
+                f"[TOOL ERROR] {tool_name}(id={tool_call_id}): {content_for_log(error_message)}"
+            )
             return [event]
 
         # Normal success response
+        logger.debug(f"[TOOL RESULT] {tool_name}(id={tool_call_id}): {content_for_log(output)}")
         event = self.format_sse_event(
             {
                 "type": "tool-output-available",
@@ -1226,11 +1231,12 @@ async def stream_adk_to_ai_sdk(
 
             # DEBUG: Log custom_metadata if present (not handled by MetadataExtractor)
             if hasattr(event, "custom_metadata") and event.custom_metadata:
-                logger.debug(f"[CUSTOM_METADATA] Found custom_metadata: {event.custom_metadata!r}")
+                logger.debug(
+                    f"[CUSTOM_METADATA] Found custom_metadata: {content_for_log(event.custom_metadata)}"
+                )
 
     except Exception as e:
-        logger.error(f"[stream_adk_to_ai_sdk] Exception: {e!s}")
-        logger.error(f"[stream_adk_to_ai_sdk] Traceback:\n{traceback.format_exc()}")
+        logger.error(f"[stream_adk_to_ai_sdk] Exception: {error_for_log(e)}")
         error_list.append(e)
     finally:
         logger.info("[FINALIZE] Entering finally block")
@@ -1242,7 +1248,7 @@ async def stream_adk_to_ai_sdk(
         logger.debug(f"[MODEL_VERSION] Final value: {metadata_extractor.model_version!r}")
 
         if error:
-            logger.error(f"[FINALIZE] Sending error: {error!s}")
+            logger.error(f"[FINALIZE] Sending error: {type(error).__name__}")
 
         async for final_event in converter.finalize(
             usage_metadata=metadata_extractor.usage_metadata,

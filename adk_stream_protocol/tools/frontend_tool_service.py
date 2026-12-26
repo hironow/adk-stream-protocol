@@ -25,6 +25,7 @@ from typing import Any
 from loguru import logger
 
 from adk_stream_protocol.ags import Error, Ok, Result
+from adk_stream_protocol.logging_config import content_for_log, error_for_log
 from adk_stream_protocol.protocol.id_mapper import IDMapper
 
 
@@ -112,7 +113,7 @@ class FrontendToolDelegate:
             result = self._pre_resolved_results.pop(function_call_id)
             logger.info(
                 f"[FrontendDelegate] Using pre-resolved result for tool={tool_name}, "
-                f"function_call.id={function_call_id}: {result}"
+                f"function_call.id={function_call_id}: {content_for_log(result)}"
             )
             return Ok(result)
 
@@ -121,7 +122,7 @@ class FrontendToolDelegate:
         self._pending_calls[function_call_id] = future
         logger.info(
             f"[FrontendDelegate] Awaiting result for tool={tool_name}, "
-            f"function_call.id={function_call_id}, args={args}"
+            f"function_call.id={function_call_id}, args={content_for_log(args)}"
         )
 
         # Await frontend result with timeout to detect deadlocks early
@@ -136,7 +137,7 @@ class FrontendToolDelegate:
             result = await asyncio.wait_for(future, timeout=10.0)
             logger.info(
                 f"[FrontendDelegate] Received result for tool={tool_name} "
-                f"(function_call.id={function_call_id}): {result}"
+                f"(function_call.id={function_call_id}): {content_for_log(result)}"
             )
             return Ok(result)
         except TimeoutError:
@@ -152,7 +153,7 @@ class FrontendToolDelegate:
         except RuntimeError as e:
             logger.error(
                 f"[FrontendDelegate] Tool execution failed: "
-                f"tool={tool_name}, function_call.id={function_call_id}, error={e}"
+                f"tool={tool_name}, function_call.id={function_call_id}, error={error_for_log(e)}"
             )
             # Clean up pending call
             self._pending_calls.pop(function_call_id, None)
@@ -173,7 +174,7 @@ class FrontendToolDelegate:
         if tool_call_id in self._pending_calls:
             logger.info(
                 f"[FrontendDelegate] Resolving function_call.id={tool_call_id} "
-                f"with result: {result}"
+                f"with result: {content_for_log(result)}"
             )
             self._pending_calls[tool_call_id].set_result(result)
             del self._pending_calls[tool_call_id]
@@ -189,7 +190,7 @@ class FrontendToolDelegate:
                 tool_name = self._id_mapper.resolve_tool_result(tool_call_id)
                 logger.info(
                     f"[FrontendDelegate] Resolved confirmation ID: {tool_call_id} → {original_id}, "
-                    f"tool={tool_name}, result={result}"
+                    f"tool={tool_name}, result={content_for_log(result)}"
                 )
                 self._pending_calls[original_id].set_result(result)
                 del self._pending_calls[original_id]
@@ -216,7 +217,7 @@ class FrontendToolDelegate:
         if tool_call_id in self._pending_calls:
             logger.error(
                 f"[FrontendDelegate] Rejecting tool_call_id={tool_call_id} "
-                f"with error: {error_message}"
+                f"with error: {content_for_log(error_message)}"
             )
             self._pending_calls[tool_call_id].set_exception(RuntimeError(error_message))
             del self._pending_calls[tool_call_id]

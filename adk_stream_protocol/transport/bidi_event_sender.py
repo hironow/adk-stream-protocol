@@ -26,6 +26,7 @@ from loguru import logger
 from adk_stream_protocol.ags import Error, Ok
 from adk_stream_protocol.ags.remote_mcp import REMOTE_TOOL_PREFIX
 from adk_stream_protocol.core.approval import ApprovalStep, approval_step
+from adk_stream_protocol.logging_config import content_for_log, error_for_log
 from adk_stream_protocol.protocol.stream_protocol import (
     StreamProtocolConverter,
     stream_adk_to_ai_sdk,
@@ -229,7 +230,7 @@ class BidiEventSender:
                 except WebSocketDisconnect:
                     raise
                 except Exception as e:
-                    logger.error(f"[BIDI-SEND] Failed to send [DONE] event: {e!s}")
+                    logger.error(f"[BIDI-SEND] Failed to send [DONE] event: {error_for_log(e)}")
                     return False
 
             match _parse_sse_event_data(sse_event):
@@ -261,8 +262,8 @@ class BidiEventSender:
             # and stop the stream gracefully
             raise
         except Exception as e:
-            logger.error(f"[BIDI-SEND] ✗ Failed to send event: {e}")
-            logger.error(f"[BIDI-SEND] Event that failed: {sse_event[:200]}")
+            logger.error(f"[BIDI-SEND] ✗ Failed to send event: {error_for_log(e)}")
+            logger.error(f"[BIDI-SEND] Event that failed: {content_for_log(sse_event)}")
             return False
 
     async def _send_confirmation_step(self, sse_data: str, step_name: str) -> None:
@@ -280,7 +281,7 @@ class BidiEventSender:
             await self._ws.send_text(sse_data)
             logger.info(f"[BIDI Approval] ✓ Sent {step_name}")
         except Exception as e:
-            logger.error(f"[BIDI Approval] ✗ Failed to send {step_name}: {e!s}")
+            logger.error(f"[BIDI Approval] ✗ Failed to send {step_name}: {error_for_log(e)}")
             raise
 
     async def _handle_confirmation_if_needed(self, sse_event: str) -> bool:
@@ -306,7 +307,7 @@ class BidiEventSender:
             True if the event should be sent immediately, False if it was deferred and sent later
         """
         logger.info(
-            f"[BIDI Approval] _handle_confirmation_if_needed called with: {sse_event[:100]}"
+            f"[BIDI Approval] _handle_confirmation_if_needed called with: {content_for_log(sse_event)}"
         )
 
         # Only process data events (skip DONE, comments, etc.)
@@ -402,7 +403,7 @@ class BidiEventSender:
         }
         logger.info(
             f"[BIDI Approval] Saved pending call: id={tool_call_id}, "
-            f"name={tool_name}, args={tool_args}"
+            f"name={tool_name}, args={content_for_log(tool_args)}"
         )
 
         # Send original tool-input-available FIRST

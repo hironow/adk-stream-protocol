@@ -11,6 +11,8 @@ from typing import Any
 from google.adk.events import Event
 from loguru import logger
 
+from adk_stream_protocol.logging_config import error_for_log
+
 
 class SessionStore:
     """
@@ -91,7 +93,9 @@ async def _create_adk_session(
             session_id=session_id,
         )
     except Exception as e:
-        logger.warning(f"Session {session_id} already exists in ADK, retrieving. Error: {e!s}")
+        logger.warning(
+            f"Session {session_id} already exists in ADK, retrieving. Error: {type(e).__name__}"
+        )
         try:  # nosemgrep: forbid-try-except - fallback to get_session
             return await agent_runner.session_service.get_session(
                 app_name=app_name,
@@ -99,7 +103,7 @@ async def _create_adk_session(
                 session_id=session_id,
             )
         except Exception as get_error:
-            logger.error(f"Failed to retrieve session {session_id}: {get_error}")
+            logger.error(f"Failed to retrieve session {session_id}: {error_for_log(get_error)}")
             raise
 
 

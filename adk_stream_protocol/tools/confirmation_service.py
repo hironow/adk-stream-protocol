@@ -18,6 +18,8 @@ from typing import Any
 
 from loguru import logger
 
+from adk_stream_protocol.logging_config import content_for_log, error_for_log
+
 
 class ConfirmationDelegate:
     """
@@ -56,7 +58,7 @@ class ConfirmationDelegate:
         self._pending_confirmations[tool_call_id] = future
         logger.info(
             f"[Confirmation] Awaiting approval for tool={tool_name}, "
-            f"tool_call_id={tool_call_id}, args={args}"
+            f"tool_call_id={tool_call_id}, args={content_for_log(args)}"
         )
 
         # Await frontend confirmation with timeout
@@ -80,7 +82,7 @@ class ConfirmationDelegate:
         except RuntimeError as e:
             logger.error(
                 f"[Confirmation] Confirmation failed: "
-                f"tool={tool_name}, tool_call_id={tool_call_id}, error={e}"
+                f"tool={tool_name}, tool_call_id={tool_call_id}, error={error_for_log(e)}"
             )
             # Clean up pending confirmation
             self._pending_confirmations.pop(tool_call_id, None)

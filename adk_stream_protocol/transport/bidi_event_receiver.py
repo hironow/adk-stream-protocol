@@ -27,6 +27,7 @@ from adk_stream_protocol.adk.session import Event as AdkEvent
 from adk_stream_protocol.adk.session import sync_conversation_history_to_session
 from adk_stream_protocol.ags.tools import execute_get_location, execute_process_payment
 from adk_stream_protocol.core.approval import is_approved, rejection_result
+from adk_stream_protocol.logging_config import content_for_log
 from adk_stream_protocol.protocol.message_types import ChatMessage, process_chat_message_for_bidi
 from adk_stream_protocol.tools.approval_queue import ApprovalQueue
 from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
@@ -195,7 +196,7 @@ class BidiEventReceiver:
         if not queue_operation_performed:
             log_implementation_gap(
                 "Message event received but NO queue operation was performed!",
-                event_data=message_data,
+                event_data=content_for_log(message_data),
                 image_blobs_count=len(image_blobs),
                 has_text_content=text_content is not None,
             )
@@ -235,7 +236,7 @@ class BidiEventReceiver:
                     else:
                         logger.error(
                             f"[BIDI] Invalid confirmation approval: id={func_resp.id}, "
-                            f"response_data={response_data}"
+                            f"response_data={content_for_log(response_data)}"
                         )
                     continue
 
@@ -254,7 +255,7 @@ class BidiEventReceiver:
                 log_implementation_gap(
                     "Cannot resolve frontend request, missing id or response",
                     tool_call_id=tool_call_id,
-                    response_data=response_data,
+                    response_data=content_for_log(response_data),
                 )
 
             continue
@@ -272,7 +273,7 @@ class BidiEventReceiver:
         logger.info("=" * 80)
         logger.info("[BIDI-APPROVAL] ===== APPROVAL MESSAGE ARRIVED =====")
         logger.info(
-            f"[BIDI-APPROVAL] confirmation_id={confirmation_id}, response_data={response_data}"
+            f"[BIDI-APPROVAL] confirmation_id={confirmation_id}, response_data={content_for_log(response_data)}"
         )
         logger.info("=" * 80)
 
@@ -322,7 +323,7 @@ class BidiEventReceiver:
 
         logger.info(
             f"[BIDI-APPROVAL] BIDI Blocking Mode: Submitting to approval_queue: "
-            f"tool_call_id={original_tool_call_id}, approved={approved}"
+            f"tool_call_id={original_tool_call_id}, approved={content_for_log(approved)}"
         )
 
         # Submit to approval_queue (this unblocks the BLOCKING tool function)
@@ -414,12 +415,14 @@ class BidiEventReceiver:
 
         logger.info("=" * 80)
         logger.info("[BIDI-APPROVAL] ===== EXECUTING TOOL LOGIC (Legacy Approval Mode) =====")
-        logger.info(f"[BIDI-APPROVAL] tool_name={tool_name}, args={tool_args}, approved={approved}")
+        logger.info(
+            f"[BIDI-APPROVAL] tool_name={tool_name}, args={content_for_log(tool_args)}, approved={approved}"
+        )
         logger.info("=" * 80)
 
         # Execute tool logic
         result = await self._execute_legacy_tool(tool_call_id, tool_name, tool_args, approved)
-        logger.info(f"[BIDI-APPROVAL] Execution result: {result}")
+        logger.info(f"[BIDI-APPROVAL] Execution result: {content_for_log(result)}")
 
         # Send FunctionResponse to ADK
         await self._send_function_response_to_adk(tool_call_id, tool_name, result)
@@ -503,7 +506,7 @@ class BidiEventReceiver:
         Reference: https://google.github.io/adk-docs/streaming/dev-guide/part3/
         """
         reason = event.get("reason", "user_abort")
-        logger.info(f"[BIDI] User interrupted (reason: {reason})")
+        logger.info(f"[BIDI] User interrupted (reason: {content_for_log(reason)})")
         logger.info("[BIDI] Note: LiveRequestQueue remains open, interrupt is a state change only")
 
     async def _handle_audio_control_event(self, event: dict[str, Any]) -> None:
@@ -566,5 +569,5 @@ class BidiEventReceiver:
 
         log_implementation_gap(
             "Invalid tool_result event. should have toolCallId and result",
-            event=event,
+            event=content_for_log(event),
         )

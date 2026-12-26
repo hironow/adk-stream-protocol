@@ -44,6 +44,7 @@ from PIL import Image
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from adk_stream_protocol.core.approval import holds_approval_and_result
+from adk_stream_protocol.logging_config import content_for_log
 
 
 # ============================================================
@@ -416,7 +417,7 @@ class ChatMessage(BaseModel):
         if part.media_type.startswith("image/"):
             width, height, image_format = _extract_image_metadata(file_bytes)
             logger.info(
-                f"[FILE INPUT] filename={part.filename}, "
+                f"[FILE INPUT] filename={content_for_log(part.filename)}, "
                 f"mediaType={part.media_type}, "
                 f"size={len(file_bytes)} bytes, "
                 f"dimensions={width}x{height}, "
@@ -424,7 +425,7 @@ class ChatMessage(BaseModel):
             )
         else:
             logger.info(
-                f"[FILE INPUT] filename={part.filename}, "
+                f"[FILE INPUT] filename={content_for_log(part.filename)}, "
                 f"mediaType={part.media_type}, "
                 f"size={len(file_bytes)} bytes"
             )
@@ -487,7 +488,9 @@ class ChatMessage(BaseModel):
 
         # Validate output
         if part.output is None or not isinstance(part.output, dict):
-            logger.warning(f"[AI SDK v6] Invalid output format for {part.tool_name}: {part.output}")
+            logger.warning(
+                f"[AI SDK v6] Invalid output format for {part.tool_name}: {content_for_log(part.output)}"
+            )
             return
 
         # Handle adk_request_confirmation tool outputs (special case for confirmation data)
@@ -497,7 +500,7 @@ class ChatMessage(BaseModel):
 
             logger.info(
                 f"[ADK Confirmation] Converting AI SDK tool output to ADK FunctionResponse "
-                f"(id={part.tool_call_id}, confirmed={confirmed})"
+                f"(id={part.tool_call_id}, confirmed={content_for_log(confirmed)})"
             )
 
             # Create ADK FunctionResponse for adk_request_confirmation
@@ -536,7 +539,7 @@ class ChatMessage(BaseModel):
         """
         # Validate result
         if not isinstance(part.result, dict):
-            logger.warning(f"[tool-result] Invalid result format: {part.result}")
+            logger.warning(f"[tool-result] Invalid result format: {content_for_log(part.result)}")
             return
 
         # Resolve tool name from ID using ID mapper
@@ -583,7 +586,7 @@ class ChatMessage(BaseModel):
             logger.warning(
                 f"[AI SDK v6] Ignoring internal chunk type: '{part.type}'. "
                 f"This is expected for step-start, start-step, finish-step, etc. "
-                f"Full part data: {part.model_dump()}"
+                f"Full part data: {content_for_log(part.model_dump())}"
             )
         elif isinstance(part, TextPart):
             adk_parts.append(types.Part(text=part.text))
@@ -776,7 +779,7 @@ def process_chat_message_for_bidi(
     # STEP 1: Log and parse incoming message
     logger.info(f"[STEP 1] Received {len(messages)} messages from frontend")
     logger.info(f"[STEP 1] Last message role: {messages[-1].get('role')}")
-    logger.info(f"[STEP 1] Last message parts: {messages[-1].get('parts', [])}")
+    logger.info(f"[STEP 1] Last message parts: {content_for_log(messages[-1].get('parts', []))}")
 
     last_msg = ChatMessage(**messages[-1])
 
@@ -796,6 +799,8 @@ def process_chat_message_for_bidi(
         f"text_content={'present' if text_content else 'None'}"
     )
     if text_content:
-        logger.info(f"[STEP 3] Text content role: {text_content.role}, parts: {text_content.parts}")
+        logger.info(
+            f"[STEP 3] Text content role: {text_content.role}, parts: {content_for_log(text_content.parts)}"
+        )
 
     return (image_blobs, text_content)
