@@ -59,15 +59,6 @@ jobs:
       - name: Build
         id: build
         run: bash .tbd/bin/tbd build verify
-      # Not required yet: these steps measure the time on the CI machine first (#55)
-      - name: Measure the mutation sweep (Python)
-        continue-on-error: true
-        timeout-minutes: 4
-        run: just mutation-sweep-py
-      - name: Measure the mutation sweep (TypeScript)
-        continue-on-error: true
-        timeout-minutes: 4
-        run: just mutation-sweep-ts
 
   # An approval re-runs this job and the ones after it, not the build.
   tbd-verify:

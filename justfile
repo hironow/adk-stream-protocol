@@ -67,9 +67,9 @@ lint: lint-py lint-ts
 check: core-shell-gate check-py check-ts md-lint check-agents
     @echo "All checks passed."
 
-# Run every offline check at once, without fixing files (no server, no Gemini API call)
+# Run every offline check, without fixing files (no server, no Gemini API call)
 [group("code")]
-verify: core-shell-gate verify-parallel
+verify: core-shell-gate verify-parallel mutation-sweep
     @echo "Verified."
 
 # Run the commit queue's gate: verify, then the production build (rewrites next-env.d.ts)
