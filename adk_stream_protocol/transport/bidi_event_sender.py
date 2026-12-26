@@ -24,6 +24,7 @@ from google.adk.sessions import Session
 from loguru import logger
 
 from adk_stream_protocol.ags import Error, Ok
+from adk_stream_protocol.core.approval import ApprovalStep, approval_step
 from adk_stream_protocol.protocol.stream_protocol import (
     StreamProtocolConverter,
     stream_adk_to_ai_sdk,
@@ -311,44 +312,47 @@ class BidiEventSender:
         if not sse_event.startswith("data:"):
             return True
 
-        # EXPERIMENT: Comment out DONE skip to see if it affects behavior
-        # # Skip [DONE] marker
-        # if "DONE" == sse_event.strip()[5:].strip():
-        #     return True
-
-        # Parse event data
         match _parse_sse_event_data(sse_event):
             case Ok(event_data):
-                event_type = event_data.get("type")
-                tool_call_id = event_data.get("toolCallId")
-                tool_name = event_data.get("toolName")
-
-                # Legacy Approval Mode Step 1: Record tool-input-start for confirmation-required tools
-                if (
-                    event_type == "tool-input-start"
-                    and tool_name in self._confirmation_tools
-                    and tool_call_id
-                ):
-                    self._record_tool_confirmation(tool_call_id, tool_name)
-                    return True  # Send this event normally
-
-                # Legacy Approval Mode Step 2: Detect tool-input-available for confirmation-required tools
-                elif event_type == "tool-input-available":
-                    if tool_call_id and tool_call_id in self._pending_confirmation:
-                        await self._inject_confirmation_flow(sse_event, tool_call_id, event_data)
-                        return False  # Already sent the original event
-
-                # Legacy Approval Mode Step 3: Skip tool-output-available for confirmation-required tools
-                elif event_type == "tool-output-available":
-                    if self._skip_pending_output(tool_call_id):
-                        return False  # Skip this event
-
+                return await self._take_approval_step(sse_event, event_data)
             case _:
                 # Parse failed, send event normally
-                pass
+                return True
 
-        # Default: send event normally
-        return True
+    async def _take_approval_step(self, sse_event: str, event_data: dict[str, Any]) -> bool:
+        """
+        Do what the approval rule says for one event.
+
+        Returns:
+            True if the caller should send the event, False if it was sent here or withheld
+        """
+        tool_call_id: str = event_data.get("toolCallId", "")
+        tool_name: str = event_data.get("toolName", "")
+        undecided_calls = self._session.state.get("pending_long_running_calls", {})
+
+        step = approval_step(
+            event_type=event_data.get("type"),
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+            approval_tools=frozenset(self._confirmation_tools),
+            announced_calls=frozenset(self._pending_confirmation),
+            undecided_calls=frozenset(undecided_calls),
+        )
+        match step:
+            case ApprovalStep.ANNOUNCE:
+                self._record_tool_confirmation(tool_call_id, tool_name)
+                return True
+            case ApprovalStep.ASK:
+                await self._inject_confirmation_flow(sse_event, tool_call_id, event_data)
+                return False
+            case ApprovalStep.WITHHOLD:
+                logger.info(
+                    f"[BIDI Approval] Withholding tool-output-available (ID: {tool_call_id}): "
+                    "the user has not decided yet"
+                )
+                return False
+            case ApprovalStep.SEND:
+                return True
 
     def _record_tool_confirmation(self, tool_call_id: str, tool_name: str) -> None:
         """
@@ -431,36 +435,3 @@ class BidiEventSender:
         logger.info(
             f"[BIDI Approval] Saved confirmation mapping: {confirmation_id} → {tool_call_id} for tool {tool_name}"
         )
-
-    def _skip_pending_output(self, tool_call_id: str | None) -> bool:
-        """
-        Legacy Approval Mode Step 3: Check if tool-output-available should be skipped.
-
-        Pending status FunctionResponse should not be sent to frontend.
-        Real result will be sent after approval via LiveRequestQueue.send_content().
-
-        Args:
-            tool_call_id: Tool call identifier (may be None)
-
-        Returns:
-            True if event should be skipped, False otherwise
-        """
-        pending_calls = self._session.state.get("pending_long_running_calls", {})
-        logger.info(
-            f"[BIDI Approval] Checking tool-output-available: tool_call_id={tool_call_id}, "
-            f"pending_calls={list(pending_calls.keys())}"
-        )
-
-        if tool_call_id and tool_call_id in pending_calls:
-            tool_name = pending_calls[tool_call_id]["name"]
-            logger.info(
-                f"[BIDI Approval] Skipping tool-output-available for {tool_name} (ID: {tool_call_id}) - "
-                "pending status should not be sent to frontend"
-            )
-            return True  # Skip this event
-
-        logger.info(
-            f"[BIDI Approval] NOT skipping tool-output-available (ID: {tool_call_id}) - "
-            f"not in pending_calls or tool_call_id is None"
-        )
-        return False

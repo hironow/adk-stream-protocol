@@ -26,6 +26,7 @@ from loguru import logger
 from adk_stream_protocol.adk.session import Event as AdkEvent
 from adk_stream_protocol.adk.session import sync_conversation_history_to_session
 from adk_stream_protocol.ags.tools import execute_get_location, execute_process_payment
+from adk_stream_protocol.core.approval import is_approved, rejection_result
 from adk_stream_protocol.protocol.message_types import ChatMessage, process_chat_message_for_bidi
 from adk_stream_protocol.tools.approval_queue import ApprovalQueue
 from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
@@ -393,8 +394,7 @@ class BidiEventReceiver:
         )
 
         # Extract approval status
-        # response_data is unchecked JSON from the client: only the boolean True approves
-        approved = response_data.get("confirmed") is True
+        approved = is_approved(response_data.get("confirmed"))
         logger.info(f"[BIDI-APPROVAL] Approval status: {approved}")
 
         # ===== GET PENDING LONG-RUNNING CALL DETAILS =====
@@ -441,28 +441,18 @@ class BidiEventReceiver:
         Returns:
             Tool execution result dict
         """
-        if approved:
-            # Execute actual tool logic
-            if tool_name == "process_payment":
-                return execute_process_payment(**tool_args)
-            elif tool_name == "get_location":
-                return await execute_get_location(self._session.id)
-            else:
-                logger.error(f"[BIDI-APPROVAL] Unknown tool name: {tool_name}")
-                return {"success": False, "error": f"Unknown tool: {tool_name}"}
-        else:
-            # User rejected - create error response
+        if not approved:
             logger.info(f"[BIDI-APPROVAL] User rejected {tool_name}")
-            if tool_name == "process_payment":
-                return {
-                    "success": False,
-                    "error": "Payment rejected by user",
-                    "transaction_id": None,
-                }
-            elif tool_name == "get_location":
-                return {"success": False, "error": "Location access rejected by user"}
-            else:
-                return {"success": False, "error": f"{tool_name} rejected by user"}
+            return rejection_result(tool_name)
+
+        # Execute actual tool logic
+        if tool_name == "process_payment":
+            return execute_process_payment(**tool_args)
+        elif tool_name == "get_location":
+            return await execute_get_location(self._session.id)
+        else:
+            logger.error(f"[BIDI-APPROVAL] Unknown tool name: {tool_name}")
+            return {"success": False, "error": f"Unknown tool: {tool_name}"}
 
     async def _send_function_response_to_adk(
         self, tool_call_id: str, tool_name: str, result: dict[str, Any]

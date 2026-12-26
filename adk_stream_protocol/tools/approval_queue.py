@@ -43,6 +43,8 @@ from typing import Any
 
 from loguru import logger
 
+from adk_stream_protocol.core.approval import is_approved
+
 
 class ApprovalQueue:
     """
@@ -146,7 +148,7 @@ class ApprovalQueue:
             approved: True if approved. Any other value denies, because the verdict is
                 unchecked JSON from the client (the string "denied" is truthy).
         """
-        approved = approved is True
+        approved = is_approved(approved)
         logger.info("=" * 80)
         if approved:
             logger.info(f"[ApprovalQueue] ✅ APPROVAL submitted for: {tool_call_id}")
