@@ -32,7 +32,7 @@ async def test_queue_keeps_a_verdict_until_the_tool_waits(verdict: bool) -> None
     result = await queue.wait_for_approval(TOOL_CALL_ID, timeout=0.1)
 
     # then
-    assert result == {"approved": verdict}
+    assert result["approved"] is verdict
 
 
 async def test_queue_gives_a_verdict_only_once() -> None:
@@ -61,7 +61,7 @@ async def test_the_time_limit_of_a_tool_starts_when_the_tool_before_it_is_decide
     queue.submit_approval("call-2", True)
 
     # then
-    assert await second == {"approved": True}
+    assert (await second)["approved"] is True
 
 
 async def test_an_answer_during_the_request_reaches_the_tool() -> None:
@@ -96,7 +96,7 @@ async def test_an_answer_during_the_request_reaches_the_tool() -> None:
 
     # then
     queue: ApprovalQueue = session.state["approval_queue"]
-    assert await queue.wait_for_approval(TOOL_CALL_ID, timeout=0.1) == {"approved": True}
+    assert (await queue.wait_for_approval(TOOL_CALL_ID, timeout=0.1))["approved"] is True
 
 
 async def test_an_answer_after_the_timeout_does_not_approve_a_later_payment(

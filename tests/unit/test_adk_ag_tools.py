@@ -232,6 +232,7 @@ class TestGetLocation:
         register_delegate(mock_session.id, mock_delegate)
 
         mock_tool_context = MagicMock()
+        mock_tool_context.tool_confirmation = None
         mock_tool_context.session = mock_session
         mock_tool_context.invocation_id = "test-invocation-123"
         mock_tool_context.function_call_id = "function-call-123"
@@ -278,6 +279,7 @@ class TestGetLocation:
         register_delegate(mock_session.id, mock_delegate)
 
         mock_tool_context = MagicMock()
+        mock_tool_context.tool_confirmation = None
         mock_tool_context.session = mock_session
         mock_tool_context.invocation_id = "test-invocation-456"
 
@@ -305,6 +307,7 @@ class TestGetLocation:
         mock_session.state = {}  # No frontend_delegate
 
         mock_tool_context = MagicMock()
+        mock_tool_context.tool_confirmation = None
         mock_tool_context.session = mock_session
         mock_tool_context.invocation_id = "test-invocation-error"
 

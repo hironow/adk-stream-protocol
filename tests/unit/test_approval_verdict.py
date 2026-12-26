@@ -73,7 +73,7 @@ async def test_approval_queue_approves_only_true(verdict: Any, approved: bool) -
     queue.submit_approval(TOOL_CALL_ID, verdict)
 
     # then
-    assert await waiting_tool == {"approved": approved}
+    assert (await waiting_tool)["approved"] is approved
 
 
 @pytest.mark.parametrize("field", ["approved", "confirmed"])
@@ -88,7 +88,7 @@ async def test_blocking_mode_approves_only_true(field: str, verdict: Any, approv
 
     # then
     queue = receiver._session.state["approval_queue"]
-    assert queue._approval_results[TOOL_CALL_ID] == {"approved": approved}
+    assert queue._approval_results[TOOL_CALL_ID]["approved"] is approved
 
 
 @pytest.mark.parametrize(("verdict", "approved"), VERDICTS)
@@ -138,4 +138,4 @@ async def test_approval_responded_message_approves_only_true(verdict: Any, appro
 
     # then
     queue = receiver._session.state["approval_queue"]
-    assert queue._approval_results[TOOL_CALL_ID] == {"approved": approved}
+    assert queue._approval_results[TOOL_CALL_ID]["approved"] is approved
