@@ -80,11 +80,17 @@ interface MessageComponentProps {
     approved: boolean;
     reason?: string;
   }) => void;
+  addToolOutput?: (response: {
+    tool: string;
+    toolCallId: string;
+    output: unknown;
+  }) => void;
 }
 
 export function MessageComponent({
   message,
   addToolApprovalResponse,
+  addToolOutput,
 }: MessageComponentProps) {
   const isUser = message.role === "user";
   const audioContext = useAudio();
@@ -393,6 +399,7 @@ export function MessageComponent({
                   key={`${message.id}-${index}-${part.type}-tool-call`}
                   toolInvocation={toolInvocation}
                   addToolApprovalResponse={addToolApprovalResponse}
+                  addToolOutput={addToolOutput}
                 />
               );
             }
@@ -420,6 +427,7 @@ export function MessageComponent({
                   key={part.toolCallId}
                   toolInvocation={toolInvocation}
                   addToolApprovalResponse={addToolApprovalResponse}
+                  addToolOutput={addToolOutput}
                 />
               );
             }
@@ -632,6 +640,7 @@ export function MessageComponent({
                   key={`toolInvocation-${toolInvocation.toolCallId}`}
                   toolInvocation={toolInvocation}
                   addToolApprovalResponse={addToolApprovalResponse}
+                  addToolOutput={addToolOutput}
                 />
               ))}
             </div>

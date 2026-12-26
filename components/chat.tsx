@@ -56,10 +56,16 @@ export function Chat({
     [mode],
   );
 
-  const { messages, sendMessage, status, error, addToolApprovalResponse } =
-    useChat({
-      ...useChatOptions,
-    });
+  const {
+    messages,
+    sendMessage,
+    status,
+    error,
+    addToolApprovalResponse,
+    addToolOutput,
+  } = useChat({
+    ...useChatOptions,
+  });
 
   // DEBUG: Log messages array changes to understand sendAutomaticallyWhen behavior
   useEffect(() => {
@@ -439,6 +445,7 @@ export function Chat({
             key={m.id}
             message={m}
             addToolApprovalResponse={addToolApprovalResponse}
+            addToolOutput={addToolOutput}
           />
         ))}
         {isLoading && (
