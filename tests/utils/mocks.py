@@ -369,6 +369,7 @@ def create_custom_event(
     mock_event = Mock(spec=Event)
     mock_event.content = content
     mock_event.turn_complete = turn_complete
+    mock_event.interaction_status = None
     mock_event.usage_metadata = usage_metadata
     mock_event.finish_reason = finish_reason
     mock_event.output_transcription = output_transcription

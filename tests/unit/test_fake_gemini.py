@@ -160,3 +160,24 @@ async def test_live_model_thinks_before_a_call_and_speaks_its_answer() -> None:
         if part.inline_data
     ]
     assert [blob.mime_type for blob in audio] == ["audio/pcm;rate=24000"]
+
+
+async def test_new_live_model_answers_in_two_turns_and_says_which_is_the_last() -> None:
+    async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
+        await connection.send_content(user("東京の天気を教えて"))
+        await receive_call(connection)
+        await connection.send_content(result("get_weather", condition="Cloudy"))
+        turns = [await receive_turn(connection), await receive_turn(connection)]
+
+    assert [
+        [
+            response.output_transcription.text
+            for response in turn
+            if response.output_transcription and response.output_transcription.finished
+        ]
+        for turn in turns
+    ] == [["偽モデルの応答です。"], ['get_weather: {"condition": "Cloudy"}']]
+    assert [turn[-1].interaction_status for turn in turns] == [
+        types.InteractionStatus.IN_PROGRESS,
+        types.InteractionStatus.IDLE,
+    ]

@@ -16,6 +16,7 @@ from google.adk.models.base_llm_connection import BaseLlmConnection
 from google.genai import types
 
 
+_GREETING = "偽モデルの応答です。"
 _PLACES = {"東京": "Tokyo", "サンフランシスコ": "San Francisco", "パリ": "Paris"}
 _NAME = r"(?P<name>[A-Za-z]+|[一-龥]+|[ァ-ヶー]+)"
 _PAYMENTS = [
@@ -52,7 +53,11 @@ class FakeGemini(BaseLlm):
 
 
 class _FakeLiveConnection(BaseLlmConnection):
-    """Asks for one tool, waits for its result, and only then goes on, as the Live API does."""
+    """Asks for one tool, waits for its result, and only then goes on, as the Live API does.
+
+    From gemini-live-1 on, a model can answer in several turns, and says after each one whether
+    it is done.
+    """
 
     def __init__(self, model: str) -> None:
         self._model = model
@@ -73,7 +78,7 @@ class _FakeLiveConnection(BaseLlmConnection):
         if self._open_calls:
             self._call_next_tool()
         else:
-            self._speak(_answer(self._results))
+            self._speak_answer()
 
     async def send_realtime(self, blob: types.Blob) -> None:
         """Take audio and images without an answer: the fake neither hears nor sees."""
@@ -101,14 +106,22 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._send(content=_model_content(thought), partial=True)
         self._send(content=_model_content(types.Part(function_call=call)))
 
-    def _speak(self, text: str) -> None:
+    def _speak_answer(self) -> None:
+        if not self._model.startswith("gemini-live-"):
+            self._speak(_answer(self._results))
+            return
+        if self._results:
+            self._speak(_GREETING, types.InteractionStatus.IN_PROGRESS)
+        self._speak(_report(self._results) or _GREETING, types.InteractionStatus.IDLE)
+
+    def _speak(self, text: str, status: types.InteractionStatus | None = None) -> None:
         silence = types.Blob(data=bytes(4800), mime_type="audio/pcm;rate=24000")
         self._send(content=_model_content(types.Part(inline_data=silence)))
         for finished in (False, True):
             said = types.Transcription(text=text, finished=finished)
             self._send(output_transcription=said, partial=not finished)
         self._send(usage_metadata=_no_usage())
-        self._send(turn_complete=True)
+        self._send(turn_complete=True, interaction_status=status)
 
     def _send(self, **response: Any) -> None:
         self._responses.put_nowait(LlmResponse(model_version=self._model, **response))
@@ -135,7 +148,11 @@ def _requested_calls(text: str) -> list[types.FunctionCall]:
 
 
 def _answer(results: list[types.FunctionResponse]) -> str:
-    return "偽モデルの応答です。" + " ".join(
+    return _GREETING + _report(results)
+
+
+def _report(results: list[types.FunctionResponse]) -> str:
+    return " ".join(
         f"{result.name}: {json.dumps(result.response, ensure_ascii=False, default=str)}"
         for result in results
     )

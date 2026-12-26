@@ -27,6 +27,7 @@ from google.adk.events import Event
 from google.genai import types
 from loguru import logger
 
+from adk_stream_protocol.core.live_turn import is_answer_complete
 from adk_stream_protocol.core.tool_result import tool_error
 from adk_stream_protocol.testing.chunk_logger import Mode, chunk_logger
 
@@ -635,9 +636,11 @@ class StreamProtocolConverter:
         for sse_event in self._process_output_transcription(event):
             yield sse_event
 
-        # 7. Handle turn completion for BIDI mode
-        if hasattr(event, "turn_complete") and event.turn_complete:
-            logger.info("[TURN COMPLETE] Detected turn_complete in convert_event")
+        # 7. Handle the end of the answer in BIDI mode
+        if is_answer_complete(
+            turn_complete=event.turn_complete, interaction_status=event.interaction_status
+        ):
+            logger.info("[TURN COMPLETE] The answer is complete")
             logger.info(
                 f"[TURN COMPLETE] Using accumulated metadata - usage: {self._metadata.usage_metadata!r}"
             )

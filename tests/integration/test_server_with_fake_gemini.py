@@ -1,6 +1,7 @@
 """The server talks to the fake Gemini in live mode as it does to the real one."""
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -55,3 +56,18 @@ def test_live_mode_asks_every_model_for_audio_with_its_text(
     assert config.response_modalities == ["AUDIO"]
     assert config.input_audio_transcription is not None
     assert config.output_audio_transcription is not None
+
+
+def test_answer_in_several_turns_reaches_the_browser_as_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # given
+    monkeypatch.delenv("OPENWEATHERMAP_API_KEY", raising=False)
+    monkeypatch.setattr(server.bidi_agent, "model", FakeGemini(model="gemini-live-1"))
+
+    # when
+    events = ask_live("東京の天気を教えて")
+
+    # then
+    assert re.fullmatch(r"偽モデルの応答です。get_weather: \{.*\}", spoken(events))
+    assert [event["type"] for event in events].count("finish") == 1
