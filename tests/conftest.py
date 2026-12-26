@@ -8,6 +8,7 @@ import base64
 import functools
 import os
 import socket
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +25,11 @@ load_dotenv(".env.local")
 # No test calls the paid API through the agents of this app, whatever .env.local says
 os.environ["ADK_MODEL_PROVIDER"] = "fake"
 os.environ.pop("ADK_BIDI_MODEL", None)
+
+# No test calls the weather service either, and none writes to the sessions of a local run
+os.environ["OPENWEATHERMAP_API_KEY"] = ""  # not removed: the server reads .env.local again
+_session_folder = tempfile.TemporaryDirectory(prefix="adk-sessions-")
+os.environ["ADK_SESSION_DB_PATH"] = str(Path(_session_folder.name) / "sessions.db")
 
 
 from adk_stream_protocol import FrontendToolDelegate  # noqa: E402

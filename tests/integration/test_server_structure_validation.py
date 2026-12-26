@@ -14,13 +14,13 @@ Data content (temperature, text, etc.) is NOT validated here - that's tested
 in test_server_complete_match.py with ChunkPlayer mocking.
 
 Test Strategy:
-1. Send real requests to server (real LLM API calls)
+1. Send requests to the server in this process, which uses the fake Gemini
 2. Parse SSE response
 3. Extract event structures (type + field names)
 4. Compare structures with frontend baseline expectations
 
 Per CLAUDE.MD guidelines:
-- Real server, real LLM API (no mocks for structure tests)
+- Real server, fake model (fake/gemini.py)
 - Given-When-Then structure
 - Tests critical protocol correctness
 """
@@ -29,19 +29,13 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 
-from server import app
+from server import API_KEY, app
 
 
-# Real LLM API calls by design (no mocks for structure tests) — skip without a live key
-pytestmark = pytest.mark.requires_api
-
-
-# Default API key for development/test
 DEFAULT_HEADERS = {
-    "X-API-Key": "dev-key-12345",
+    "X-API-Key": API_KEY,
     "Accept": "text/event-stream",
 }
 
@@ -96,7 +90,7 @@ class TestServerOutputStructure:
     """
     E2E tests verifying server output structure matches frontend expectations.
 
-    These tests use REAL LLM API calls and validate event structure only.
+    These tests validate event structure only.
     Data content may differ, but event types and fields must match.
     """
 
@@ -105,7 +99,7 @@ class TestServerOutputStructure:
         # Given: Frontend baseline fixture
         frontend_fixture = load_frontend_fixture("get_weather-sse-baseline.json")
 
-        # When: Send request to server (real LLM API call)
+        # When: Send request to server
         with TestClient(app) as client:
             response = client.post(
                 "/stream",
