@@ -197,6 +197,71 @@ describe("AudioProvider", () => {
     });
   });
 
+  describe("Unmount during the initialization", () => {
+    it.each([
+      "addModule",
+      "decodeAudioData",
+    ])("should add no sound after %s when the page is gone", async (step) => {
+      // given: a step that ends only when the test says so
+      const audioContext = new MockAudioContext();
+      const owner: any =
+        step === "addModule" ? audioContext.audioWorklet : audioContext;
+      let finishStep = (_: unknown) => {};
+      owner[step].mockReturnValue(
+        new Promise((resolve) => {
+          finishStep = resolve;
+        }),
+      );
+      global.AudioContext = vi.fn(function (this: any) {
+        return audioContext;
+      }) as any;
+      const { unmount } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(owner[step]).toHaveBeenCalled();
+      });
+      const voicesBefore = vi.mocked(global.AudioWorkletNode).mock.calls.length;
+
+      // when
+      unmount();
+      finishStep(new MockAudioBuffer());
+      await new Promise((resolve) => setTimeout(resolve));
+
+      // then
+      expect(global.AudioWorkletNode).toHaveBeenCalledTimes(voicesBefore);
+      expect(audioContext.createBufferSource).not.toHaveBeenCalled();
+    });
+
+    it("should not decode the music when the page is gone before the download ends", async () => {
+      // given: a download that ends only when the test says so
+      const audioContext = new MockAudioContext();
+      global.AudioContext = vi.fn(function (this: any) {
+        return audioContext;
+      }) as any;
+      let finishDownload = (_: unknown) => {};
+      const download = vi.spyOn(global, "fetch").mockReturnValue(
+        new Promise<any>((resolve) => {
+          finishDownload = resolve;
+        }),
+      );
+      const { unmount } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(download).toHaveBeenCalled();
+      });
+
+      // when
+      unmount();
+      finishDownload({ arrayBuffer: async () => new ArrayBuffer(8) });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      // then
+      expect(audioContext.decodeAudioData).not.toHaveBeenCalled();
+    });
+  });
+
   describe("useAudio hook", () => {
     it("should throw error when used outside AudioProvider", () => {
       expect(() => {

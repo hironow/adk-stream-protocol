@@ -127,6 +127,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
 
         // Load AudioWorklet processor module
         await audioContext.audioWorklet.addModule("/pcm-player-processor.js");
+        if (!mounted) return; // The clean-up has closed this AudioContext
 
         // Create AudioWorklet node for voice channel
         const audioWorkletNode = new AudioWorkletNode(
@@ -201,10 +202,12 @@ export function AudioProvider({ children }: AudioProviderProps) {
           response1.arrayBuffer(),
           response2.arrayBuffer(),
         ]);
+        if (!mounted) return;
         const [audioBuffer1, audioBuffer2] = await Promise.all([
           audioContext.decodeAudioData(arrayBuffer1),
           audioContext.decodeAudioData(arrayBuffer2),
         ]);
+        if (!mounted) return;
 
         // Store buffers for track switching
         bgmBuffer1Ref.current = audioBuffer1;
