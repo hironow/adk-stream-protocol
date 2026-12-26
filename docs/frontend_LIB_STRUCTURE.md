@@ -59,13 +59,16 @@ import {
 
 ### 🟡 Partially ADK-Dependent Modules
 
-#### lib/core/ - Shared Core Utilities
+#### lib/core/ - Pure Decisions
 
-**Dependencies**: AI SDK v6
-**Purpose**: Shared utilities used by both BIDI and SSE modes
+**Dependencies**: none (values in, values out: no I/O, clock, or state)
+**Purpose**: Rules shared by the BIDI and SSE modes
 
-- `send-automatically-when.ts` - Core `sendAutomaticallyWhen` logic
-- `error-utils.ts` - Error handling utilities
+- `auto-send-decision.ts` - When a message goes to the backend without the user pressing send
+- `tool-name.ts` - Which message parts are tool calls, and their names
+- `error-utils.ts` - Error classification
+
+`lib/send-automatically-when.ts` runs the auto-send rule: it keeps the sent approvals and logs.
 
 #### lib/sse/ - SSE Modes
 
@@ -201,7 +204,7 @@ The `adk_request_confirmation` tool is used in both BIDI and SSE modes:
 
 - BIDI: `lib/bidi/event_sender.ts` converts to `function_response` event
 - SSE: `lib/sse/use-chat-options.ts` handles confirmation output formatting
-- Detection: Both use `lib/core/send-automatically-when.ts` for core logic
+- Detection: Both use the rule in `lib/core/auto-send-decision.ts`
 
 ## Type Safety
 

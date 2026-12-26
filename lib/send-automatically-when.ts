@@ -3,9 +3,9 @@
  * Keeps which approvals were sent, logs the answer, and never throws.
  */
 
-import { getFrontendExecuteToolNames } from "../tool-utils";
-import type { UIMessageFromAISDKv6 } from "../utils";
-import { decideAutoSend } from "./auto-send-decision";
+import { decideAutoSend } from "./core/auto-send-decision";
+import { getFrontendExecuteToolNames } from "./tool-utils";
+import type { UIMessageFromAISDKv6 } from "./utils";
 
 export interface SendAutomaticallyWhenOptions {
   messages: UIMessageFromAISDKv6[];

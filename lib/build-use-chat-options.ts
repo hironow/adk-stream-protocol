@@ -35,7 +35,7 @@ import {
   type ChunkLoggingTransport,
   ChunkPlayerTransport,
 } from "@/lib/chunk_logs";
-import { clearSentApprovalStates } from "@/lib/core/send-automatically-when";
+import { clearSentApprovalStates } from "@/lib/send-automatically-when";
 import { buildUseChatOptions as buildSseUseChatOptions } from "@/lib/sse";
 import type { Mode, UIMessageFromAISDKv6 } from "@/lib/utils";
 

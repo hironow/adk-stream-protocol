@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { sendAutomaticallyWhenCore } from "../../core/send-automatically-when";
+import { sendAutomaticallyWhenCore } from "../../send-automatically-when";
 import {
   registerFrontendExecuteTool,
   resetFrontendExecuteTools,
