@@ -20,9 +20,7 @@
   "dependencies": {
     "@ai-sdk/google": "4.0.149",
     "@ai-sdk/react": "4.0.216",
-    "@valibot/to-json-schema": "^1.5.0",
     "ai": "7.1.20",
-    "effect": "^3.19.14",
     "next": "^16.4.5",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
