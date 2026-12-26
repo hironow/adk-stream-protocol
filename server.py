@@ -23,7 +23,12 @@ load_dotenv(".env.local")
 
 # Configure logging first (before other imports that use logger)
 # This enables LOG_LEVEL environment variable control
-from adk_stream_protocol.logging_config import configure_logging  # noqa: E402, I001
+from adk_stream_protocol.logging_config import (  # noqa: E402, I001
+    add_log_file,
+    configure_logging,
+    content_for_log,
+    error_for_log,
+)
 
 configure_logging()
 
@@ -128,13 +133,7 @@ log_dir.mkdir(exist_ok=True)
 jst_format = "%Y%m%d_%H%M%S"
 jst_time_str = datetime.now(timezone(timedelta(hours=9))).strftime(jst_format)
 log_file = log_dir / f"server_{os.getenv('CHUNK_LOGGER_SESSION_ID', jst_time_str)}.log"
-logger.add(
-    log_file,
-    rotation="100 MB",
-    retention="7 days",
-    level="DEBUG",
-    format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | {name}:{function}:{line} - {message}",
-)
+add_log_file(log_file)
 
 logger.info("ADK Backend Server starting up...")
 logger.info(f"Logging to: {log_file}")
@@ -275,7 +274,9 @@ def _process_latest_message(
             # Convert confirmation to ADK content
             # This will be a FunctionResponse that ADK can process
             message_content = last_message.to_adk_content(id_mapper=id_mapper, delegate=delegate)
-            logger.info(f"[/stream] Processing confirmation response: {message_content}")
+            logger.info(
+                f"[/stream] Processing confirmation response: {content_for_log(message_content)}"
+            )
             return message_content
         else:
             # Assistant message without confirmation output
@@ -289,7 +290,7 @@ def _process_latest_message(
         # Log processing type
         last_user_message_text = last_message._get_text_content()
         if last_user_message_text:
-            logger.info(f"[/stream] Processing text: {last_user_message_text[:50]}...")
+            logger.info(f"[/stream] Processing text: {content_for_log(last_user_message_text)}")
         else:
             logger.info("[/stream] Processing non-text message (function response, etc.)")
 
@@ -335,20 +336,20 @@ async def stream(  # noqa: C901, PLR0915
         if msg_context.parts:
             for j, part in enumerate(msg_context.parts):
                 if part.text:
-                    logger.info(f"[/stream] part[{j}]: text='{part.text[:50]}...'")
+                    logger.info(f"[/stream] part[{j}]: text={content_for_log(part.text)}")
                 elif part.function_response:
                     logger.info(
                         f"[/stream] part[{j}]: FunctionResponse("
                         f"id={part.function_response.id}, "
                         f"name={part.function_response.name}, "
-                        f"response={part.function_response.response})"
+                        f"response={content_for_log(part.function_response.response)})"
                     )
                 elif part.function_call:
                     logger.info(
                         f"[/stream] part[{j}]: FunctionCall("
                         f"id={part.function_call.id}, "
                         f"name={part.function_call.name}, "
-                        f"args={part.function_call.args})"
+                        f"args={content_for_log(part.function_call.args)})"
                     )
     logger.info("[/stream] ===================================")
 
@@ -398,20 +399,20 @@ async def stream(  # noqa: C901, PLR0915
         if message_content.parts:
             for i, part in enumerate(message_content.parts):
                 if part.text:
-                    logger.info(f"[/stream] part[{i}]: text='{part.text[:50]}...'")
+                    logger.info(f"[/stream] part[{i}]: text={content_for_log(part.text)}")
                 elif part.function_response:
                     logger.info(
                         f"[/stream] part[{i}]: FunctionResponse("
                         f"id={part.function_response.id}, "
                         f"name={part.function_response.name}, "
-                        f"response={part.function_response.response})"
+                        f"response={content_for_log(part.function_response.response)})"
                     )
                 elif part.function_call:
                     logger.info(
                         f"[/stream] part[{i}]: FunctionCall("
                         f"id={part.function_call.id}, "
                         f"name={part.function_call.name}, "
-                        f"args={part.function_call.args})"
+                        f"args={content_for_log(part.function_call.args)})"
                     )
         logger.info("[/stream] =======================================")
 
@@ -677,14 +678,14 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
                 if is_retryable and attempt < max_retries - 1:
                     delay = retry_delay * (2**attempt)  # Exponential backoff
                     logger.warning(
-                        f"[BIDI] ConnectionClosedError (attempt {attempt + 1}/{max_retries}): {e!s}"
+                        f"[BIDI] ConnectionClosedError (attempt {attempt + 1}/{max_retries}): {error_for_log(e)}"
                     )
                     logger.info(f"[BIDI] Retrying in {delay:.1f}s...")
                     await asyncio.sleep(delay)
                     continue
                 else:
                     # Final attempt failed or non-retryable error
-                    logger.error(f"[BIDI] ConnectionClosedError (final): {e!s}")
+                    logger.error(f"[BIDI] ConnectionClosedError (final): {error_for_log(e)}")
                     raise
 
     # Upstream task: Receive WebSocket messages and send to LiveRequestQueue
@@ -699,7 +700,7 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
             try:
                 event = json.loads(data)
             except json.JSONDecodeError as e:
-                logger.error(f"[BIDI] Invalid JSON received: {e!s}")
+                logger.error(f"[BIDI] Invalid JSON received: {error_for_log(e)}")
                 # Close connection with protocol error code (1002 = protocol error)
                 await websocket.close(code=1002, reason=f"Invalid JSON: {e!s}")
                 break
@@ -728,7 +729,7 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
     except WebSocketDisconnect:
         logger.warning("[BIDI] WebSocket disconnected")
     except Exception as e:
-        logger.error(f"[live_chat] Exception: {e!s}")
+        logger.error(f"[live_chat] Exception: {error_for_log(e)}")
     finally:
         live_request_queue.close()
 
