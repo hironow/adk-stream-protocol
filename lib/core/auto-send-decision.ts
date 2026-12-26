@@ -75,6 +75,10 @@ export function decideAutoSend({
   );
   const answered = parts.some((part) => part.type === "text");
   const approvalActive = responded.length > 0 || undecided;
+  /** The last approval and what the backend sent after it; everything when there is none */
+  const reaction = parts.slice(
+    Math.max(0, parts.lastIndexOf(responded[responded.length - 1])),
+  );
   const keyPrefix = `${mode}:${message.id || "unknown"}:`;
 
   if (answered && !approvalActive) {
@@ -85,7 +89,7 @@ export function decideAutoSend({
   }
 
   if (finished.length > 0) {
-    if (answered) return wait("answered");
+    if (reaction.some((part) => part.type === "text")) return wait("answered");
     if (!approvalActive) return send("frontend-output");
 
     const respondedIds = responded.map((tool) => tool.toolCallId);
@@ -107,10 +111,16 @@ export function decideAutoSend({
 
   const respondedIds = responded.map((tool) => tool.toolCallId).sort();
   const approvalKey = `${keyPrefix}${respondedIds.join(",")}`;
-  if (finished.length === 0 && sentApprovals.includes(approvalKey)) {
+  const sentIds = sentApprovals
+    .filter((key) => key.startsWith(keyPrefix))
+    .flatMap((key) => key.slice(keyPrefix.length).split(","));
+  if (
+    finished.length === 0 &&
+    respondedIds.every((id) => sentIds.includes(`${id}`))
+  ) {
     return wait("already-sent");
   }
-  if (tools.some((tool) => tool.state === "output-error" || tool.error)) {
+  if (reaction.some((part) => part.state === "output-error" || part.error)) {
     return wait("tool-failed");
   }
   return send("approvals-complete", [approvalKey]);

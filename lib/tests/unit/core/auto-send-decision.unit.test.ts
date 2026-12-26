@@ -20,6 +20,7 @@ const approved = (id: string, extra: Partial<AutoSendPart> = {}) =>
   tool(id, "approval-responded", { approval: { approved: true }, ...extra });
 const denied = (id: string, extra: Partial<AutoSendPart> = {}) =>
   tool(id, "approval-responded", { approval: { approved: false }, ...extra });
+const failed = (id: string) => tool(id, "output-error");
 const finished = (id: string, extra: Partial<AutoSendPart> = {}) =>
   tool(id, "output-available", { output: { ok: true }, ...extra });
 
@@ -97,6 +98,34 @@ describe("decideAutoSend", () => {
         send: true,
         reason: "approvals-complete",
       });
+    });
+
+    it.each([
+      ["an older tool failed", [failed("a"), approved("b")]],
+      ["an older tool has its result", [finished("a"), approved("b")]],
+      ["the model spoke first", [text, finished("a"), approved("b")]],
+      ["the model spoke in between", [finished("a"), text, denied("b")]],
+    ])("sends the next approval when %s", (_case, parts) => {
+      expect(decide(parts, { sentApprovals: ["bidi:m1:a"] })).toEqual({
+        send: true,
+        reason: "approvals-complete",
+        remember: ["bidi:m1:b"],
+        forget: [],
+      });
+    });
+
+    it("does not send an approval again that went out with another one", () => {
+      const sentApprovals = ["bidi:m1:a,b"];
+      expect(
+        decide([failed("a"), approved("b")], { sentApprovals }),
+      ).toMatchObject({ send: false, reason: "already-sent" });
+    });
+
+    it("sends when one of the approvals has not gone out yet", () => {
+      const sentApprovals = ["bidi:m1:a", "sse:m1:b", "bidi:m2:b"];
+      expect(
+        decide([approved("a"), approved("b")], { sentApprovals }).send,
+      ).toBe(true);
     });
 
     it("recognizes a dynamic tool", () => {
@@ -191,10 +220,10 @@ describe("decideAutoSend", () => {
     });
 
     it.each([
-      tool("b", "output-error"),
+      failed("b"),
       tool("b", "input-available", { error: "x" }),
-    ])("waits when a tool failed", (failed) => {
-      expect(decide([approved("a"), failed])).toMatchObject({
+    ])("waits when a tool failed after the approval", (later) => {
+      expect(decide([approved("a"), later])).toMatchObject({
         send: false,
         reason: "tool-failed",
         remember: [],
