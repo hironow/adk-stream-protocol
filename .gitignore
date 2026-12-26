@@ -70,7 +70,9 @@ private/
 
 # Session notes, kept on this machine only
 docs/handover.md
+docs/handover-*.md
 docs/intent.md
+docs/intent-*.md
 
 logs/
 test-results/
