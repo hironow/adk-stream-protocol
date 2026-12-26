@@ -320,7 +320,7 @@ delete-all: delete-gen delete-logs
 # Test Commands
 # ============================================================================
 
-# Run fast tests (no server required) - pytest + vitest unit/integration
+# Run fast tests (no server required, no cost) - pytest + vitest unit/integration
 [group("test")]
 test:
     @echo "Running fast tests (no server required)..."
@@ -337,7 +337,7 @@ test-all: verify-pytest verify-vitest test-browser
 # Python Tests (pytest)
 # ============================================================================
 
-# Run Python unit + integration tests (no server required)
+# Run Python unit + integration tests (no server required, no cost)
 [group("test-py")]
 test-py:
     @echo "Running Python tests (no server required)..."
@@ -347,7 +347,13 @@ test-py:
 [group("test-py")]
 test-py-e2e:
     @echo "Running Python E2E tests (requires backend server)..."
-    E2E_SERVER=running uv run pytest tests/e2e/requires_server/ -n auto
+    RUN_PAID_TESTS=1 E2E_SERVER=running uv run pytest tests/e2e/requires_server/ -n auto
+
+# Run the Python integration tests that call the real Gemini Live API (costs money, needs GOOGLE_API_KEY)
+[group("test-py")]
+test-py-paid:
+    @echo "Running the paid Python tests against the real Gemini..."
+    RUN_PAID_TESTS=1 uv run pytest tests/integration -m requires_api -rs
 
 
 # ============================================================================

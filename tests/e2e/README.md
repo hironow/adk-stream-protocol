@@ -5,7 +5,7 @@ End-to-end tests for the ADK Stream Protocol.
 These tests talk to a backend server over the network, and compare its events with the recordings of the real Gemini in `fixtures/frontend/`.
 
 - By default they start their own server with the fake Gemini (`fake/gemini.py`) on a free port. This costs nothing, and `just verify` runs it.
-- With `E2E_SERVER=running` they use the server that is already running. `BACKEND_PORT` says on which local port (default: 8000). This costs money when that server uses the real Gemini.
+- With `E2E_SERVER=running` they use the server that is already running. `BACKEND_PORT` says on which local port (default: 8000). This costs money when that server uses the real Gemini, so these tests also want `RUN_PAID_TESTS=1`. `just test-py-e2e` sets both.
 
 ## Directory Structure
 

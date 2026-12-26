@@ -18,6 +18,9 @@ import pytest
 from dotenv import load_dotenv
 
 
+# Read before .env.local, so that only the command can ask for the tests that cost money
+_paid_tests_requested = os.environ.get("RUN_PAID_TESTS") == "1"
+
 # Load .env.local for environment variables (e.g., CHUNK_LOGGER_SESSION_ID)
 # This ensures consistency across all test frameworks
 load_dotenv(".env.local")
@@ -25,6 +28,8 @@ load_dotenv(".env.local")
 # No test calls the paid API through the agents of this app, whatever .env.local says
 os.environ["ADK_MODEL_PROVIDER"] = "fake"
 os.environ.pop("ADK_BIDI_MODEL", None)
+if not _paid_tests_requested:
+    os.environ["GOOGLE_API_KEY"] = ""  # not removed: some tests read .env.local again
 
 # No test calls the weather service either, and none writes to the sessions of a local run
 os.environ["OPENWEATHERMAP_API_KEY"] = ""  # not removed: the server reads .env.local again
@@ -99,8 +104,11 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 
     A failing test must mean broken code; a missing/expired credential or a
     stopped server is an environment condition and reads as a skip reason.
+    A valid key alone is no request to spend money.
     """
     if item.get_closest_marker("requires_api") is not None:
+        if not _paid_tests_requested:
+            pytest.skip("costs money: set RUN_PAID_TESTS=1 to call the real Gemini API")
         status, reason = _gemini_api_key_status()
         if status in ("missing", "invalid"):
             pytest.skip(f"requires a live Gemini API key: {reason}")

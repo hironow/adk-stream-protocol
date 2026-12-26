@@ -272,9 +272,10 @@ just dev                  # Run frontend and backend concurrently
 just server               # Run backend server only
 
 # Testing
-just test                 # Run fast tests (no server required)
-just test-all             # Run all tests (starts its own servers, no cost)
-just test-py              # Python unit + integration
+just test                 # Run fast tests (no server required, no cost)
+just test-all             # Run all free tests (starts its own servers)
+just test-py              # Python unit + integration (no cost)
+just test-py-paid         # Python tests that call the real Gemini (costs money)
 just test-ts              # Vitest all tests
 just test-browser         # Playwright UI tests (starts its own servers, no cost)
 

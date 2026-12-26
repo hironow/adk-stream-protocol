@@ -13,14 +13,15 @@ Comprehensive testing strategy for the ADK AI Data Protocol project.
 **推奨: justfile コマンドを使用**
 
 ```bash
-# 高速テスト（サーバー不要）- pytest + vitest unit/integration
+# 高速テスト（サーバー不要、無料）- pytest + vitest unit/integration
 just test
 
-# 全テスト（サーバーは自分で起動する。無料）
+# 無料のテスト全部（サーバーは自分で起動する）
 just test-all
 
 # Python テスト
-just test-py         # unit + integration
+just test-py         # unit + integration（無料）
+just test-py-paid    # 本物の Gemini を呼ぶテストだけ（有料）
 just test-py-e2e     # E2E（起動中のサーバーを使う。本物の Gemini なら有料）
 
 # TypeScript テスト (Vitest)
