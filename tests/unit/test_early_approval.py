@@ -5,6 +5,7 @@ ADK 2 yields the function call first and starts the tool afterwards, so a fast a
 come while the approval request is still being sent.
 """
 
+import asyncio
 import json
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -44,6 +45,23 @@ async def test_queue_gives_a_verdict_only_once() -> None:
     # when / then
     with pytest.raises(TimeoutError):
         await queue.wait_for_approval(TOOL_CALL_ID, timeout=0.01)
+
+
+async def test_the_time_limit_of_a_tool_starts_when_the_tool_before_it_is_decided() -> None:
+    """The browser shows one approval request at a time, so the second tool has to wait."""
+    # given
+    queue = ApprovalQueue()
+    first = asyncio.create_task(queue.wait_for_approval("call-1", timeout=1.0))
+    second = asyncio.create_task(queue.wait_for_approval("call-2", timeout=0.1))
+    await asyncio.sleep(0.2)
+
+    # when
+    queue.submit_approval("call-1", False)
+    await first
+    queue.submit_approval("call-2", True)
+
+    # then
+    assert await second == {"approved": True}
 
 
 async def test_an_answer_during_the_request_reaches_the_tool() -> None:

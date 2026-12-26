@@ -68,6 +68,8 @@ class ApprovalQueue:
         self._active_approvals: dict[str, dict[str, Any]] = {}
         # Whichever comes first, the wait or the verdict, creates the Event of the call
         self._approval_events: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
+        # The browser shows one request at a time: the time limit of the next starts after it
+        self._shown_request = asyncio.Lock()
 
     def request_approval(self, tool_call_id: str, tool_name: str, args: dict[str, Any]) -> None:
         """
@@ -99,7 +101,8 @@ class ApprovalQueue:
 
         Args:
             tool_call_id: Unique identifier for this tool call
-            timeout: Maximum time to wait in seconds (default: 30.0)
+            timeout: Maximum time to wait in seconds (default: 30.0), counted from the moment
+                when the tools that asked before have their decision
 
         Returns:
             Approval result dict: {"approved": bool}
@@ -111,7 +114,8 @@ class ApprovalQueue:
 
         try:
             # Wait for the event to be set by submit_approval()
-            await asyncio.wait_for(self._approval_events[tool_call_id].wait(), timeout=timeout)
+            async with self._shown_request:
+                await asyncio.wait_for(self._approval_events[tool_call_id].wait(), timeout=timeout)
 
             # Event was set, retrieve the result
             result = self._approval_results[tool_call_id]
