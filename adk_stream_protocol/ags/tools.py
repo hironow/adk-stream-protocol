@@ -55,7 +55,7 @@ def _get_weather_from_cache(location: str) -> dict[str, Any] | None:
             if time.time() - cache_data["timestamp"] < WEATHER_CACHE_TTL:
                 return cache_data["data"]
     except Exception as e:
-        logger.warning(f"Failed to read cache for {location}: {e!s}")
+        logger.warning(f"[get_weather] Cannot read the cache: {type(e).__name__}")
 
     return None
 
@@ -69,7 +69,7 @@ def _set_weather_cache(location: str, data: dict[str, Any]) -> None:
         cache_data = {"data": data, "timestamp": time.time()}
         cache_file.write_text(json.dumps(cache_data, indent=2))
     except Exception as e:
-        logger.warning(f"Failed to write cache for {location}: {e!s}")
+        logger.warning(f"[get_weather] Cannot write the cache: {type(e).__name__}")
 
 
 async def get_weather(location: str) -> dict[str, Any]:
@@ -85,7 +85,7 @@ async def get_weather(location: str) -> dict[str, Any]:
     # Check cache first
     cached_data = _get_weather_from_cache(location)
     if cached_data:
-        logger.info(f"Tool call: get_weather({location}) -> {cached_data} (cached)")
+        logger.info("[get_weather] Answered from the cache")
         return {**cached_data, "cached": True}
 
     # Get API key from environment
@@ -111,7 +111,7 @@ async def get_weather(location: str) -> dict[str, Any]:
         )
         # Cache mock data as well
         _set_weather_cache(location, weather)
-        logger.info(f"Tool call: get_weather({location}) -> {weather} (mock)")
+        logger.info("[get_weather] Answered with mock data")
         return weather
 
     # Call OpenWeatherMap API
@@ -137,11 +137,11 @@ async def get_weather(location: str) -> dict[str, Any]:
                     }
                     # Cache the result
                     _set_weather_cache(location, weather)
-                    logger.info(f"Tool call: get_weather({location}) -> {weather} (API)")
+                    logger.info("[get_weather] Answered by the API")
                     return weather
                 else:
                     error_msg = f"API returned status {response.status}"
-                    logger.error(f"Tool call: get_weather({location}) failed: {error_msg}")
+                    logger.error(f"[get_weather] {error_msg}")
                     return {
                         "error": error_msg,
                         "location": location,
@@ -186,7 +186,7 @@ def execute_process_payment(
     # Validation
     if amount <= 0:
         error_msg = f"Invalid amount: {amount}. Amount must be positive."
-        logger.error(f"[process_payment] {error_msg}")
+        logger.error("[process_payment] Refused: the amount is not positive")
         return {
             "success": False,
             "error": error_msg,
@@ -198,7 +198,7 @@ def execute_process_payment(
             f"Insufficient funds. Balance: {mock_wallet_balance} {currency}, "
             f"Requested: {amount} {currency}"
         )
-        logger.error(f"[process_payment] {error_msg}")
+        logger.error("[process_payment] Refused: the balance is too low")
         return {
             "success": False,
             "error": error_msg,
@@ -294,7 +294,7 @@ async def process_payment(
         - BIDI mode: Final result after approval/denial (no pending status)
     """
     logger.info("[process_payment] ===== TOOL FUNCTION CALLED =====")
-    logger.info(f"[process_payment] Processing payment: {amount} {currency} to {recipient}")
+    logger.info("[process_payment] Processing payment")
 
     # Mode detection: Check mode from tool_context.session.state
     mode = tool_context.session.state.get("mode", "sse")
@@ -338,7 +338,9 @@ async def process_payment(
             approval_result = await approval_queue.wait_for_approval(
                 tool_call_id, timeout=APPROVAL_TIMEOUT_SECONDS
             )
-            logger.info(f"[process_payment] ✓ Approval received: {approval_result}")
+            logger.info(
+                f"[process_payment] ✓ Approval received: approved={approval_result.get('approved')}"
+            )
 
             if approval_result.get("approved"):
                 logger.info("[process_payment] ✅ APPROVED - executing payment")
@@ -385,7 +387,7 @@ async def change_bgm(track: int, tool_context: ToolContext | None = None) -> dic
         Success confirmation
     """
     logger.info("[change_bgm] ========== TOOL FUNCTION CALLED ==========")
-    logger.info(f"[change_bgm] track={track}, tool_context={tool_context}")
+    logger.info(f"[change_bgm] tool_context={tool_context}")
 
     if tool_context:
         # Detect BIDI mode by checking for confirmation_delegate
@@ -409,16 +411,16 @@ async def change_bgm(track: int, tool_context: ToolContext | None = None) -> dic
             match result_or_error:
                 case Ok(result):
                     logger.info("[change_bgm] ========== DELEGATE RETURNED ==========")
-                    logger.info(f"[change_bgm] BIDI delegated: track={track}, result={result}")
+                    logger.info("[change_bgm] BIDI delegated: the frontend answered")
                     return result
                 case Error(error_msg):
-                    logger.error(f"[change_bgm] Delegate execution failed: {error_msg}")
+                    logger.error("[change_bgm] Delegate execution failed")
                     return {"success": False, "error": error_msg}
                 case _:
                     assert_never(result_or_error)
 
     # SSE mode - direct return (frontend handles audio playback separately)
-    logger.info(f"[change_bgm] SSE mode: track={track} (frontend handles execution separately)")
+    logger.info("[change_bgm] SSE mode: frontend handles execution separately")
     return {
         "success": True,
         "track": track,
@@ -461,10 +463,10 @@ async def execute_get_location(session_id: str, function_call_id: str | None) ->
     match result_or_error:
         case Ok(result):
             logger.info("[get_location] ========== DELEGATE RETURNED ==========")
-            logger.info(f"[get_location] Received result from frontend: {result}")
+            logger.info("[get_location] Received result from frontend")
             return result
         case Error(error_msg):
-            logger.error(f"[get_location] Delegate execution failed: {error_msg}")
+            logger.error("[get_location] Delegate execution failed")
             return {"success": False, "error": error_msg}
         case _:
             assert_never(result_or_error)
