@@ -68,6 +68,10 @@ yarn-error.log*
 # Private files
 private/
 
+# Session notes, kept on this machine only
+docs/handover.md
+docs/intent.md
+
 logs/
 test-results/
 test_chunks/
