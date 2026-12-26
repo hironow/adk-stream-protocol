@@ -17,7 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.tbd/bin/tbd\" guard-tool"
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.tbd/bin/tbd\" guard-tool",
+            "onFailure": "block"
           }
         ]
       }

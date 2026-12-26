@@ -61,3 +61,4 @@ policy:
     # The recipes of the gate itself
     - '^justfile$'
   agent_logins: []
+  require_signed_commits: false # true: refuse a commit of a person that has no signature

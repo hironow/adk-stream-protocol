@@ -46,7 +46,12 @@ if [ ! -x "$bin" ]; then
   tmp=$(mktemp "${dir}/.tbd.XXXXXX") || fail "cannot create temp file"
   trap 'rm -f "$tmp"' EXIT
   url="https://github.com/${repo}/releases/download/${prefix}${ver}/tbd-${os}-${arch}${ext}"
-  curl -fsSL -o "$tmp" "$url" || fail "download failed: ${url}"
+  # A name can fail to resolve for a moment. A repeat hides nothing: the digest tells whether the file is the right one.
+  for pause in 1 2 4 0; do
+    curl -fsSL --connect-timeout 10 --speed-time 15 -o "$tmp" "$url" && break
+    [ "$pause" != 0 ] || fail "download failed: ${url}"
+    sleep "$pause"
+  done
   if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp" | awk '{print $1}')
   elif command -v shasum >/dev/null 2>&1; then got=$(shasum -a 256 "$tmp" | awk '{print $1}')
   else fail "sha256sum or shasum is required"; fi
