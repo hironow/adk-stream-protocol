@@ -39,6 +39,7 @@ Usage:
 
 import asyncio
 import time
+from collections import defaultdict
 from typing import Any
 
 from loguru import logger
@@ -65,8 +66,8 @@ class ApprovalQueue:
         self._approval_results: dict[str, dict[str, Any]] = {}
         # Active approval requests (tool_call_id -> request metadata)
         self._active_approvals: dict[str, dict[str, Any]] = {}
-        # Approval events for efficient async waiting (tool_call_id -> Event)
-        self._approval_events: dict[str, asyncio.Event] = {}
+        # Whichever comes first, the wait or the verdict, creates the Event of the call
+        self._approval_events: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
 
     def request_approval(self, tool_call_id: str, tool_name: str, args: dict[str, Any]) -> None:
         """
@@ -108,16 +109,12 @@ class ApprovalQueue:
         """
         logger.info(f"[ApprovalQueue] Waiting for approval: {tool_call_id}")
 
-        # Create event for this approval request
-        event = asyncio.Event()
-        self._approval_events[tool_call_id] = event
-
         try:
             # Wait for the event to be set by submit_approval()
-            await asyncio.wait_for(event.wait(), timeout=timeout)
+            await asyncio.wait_for(self._approval_events[tool_call_id].wait(), timeout=timeout)
 
             # Event was set, retrieve the result
-            result = self._approval_results.pop(tool_call_id)
+            result = self._approval_results[tool_call_id]
             self._active_approvals.pop(tool_call_id, None)
             logger.info(
                 f"[ApprovalQueue] Approval received: {tool_call_id} "
@@ -133,8 +130,9 @@ class ApprovalQueue:
             raise TimeoutError(error_msg) from None
 
         finally:
-            # Always clean up the event
+            # Always clean up, so that a verdict counts for one wait only
             self._approval_events.pop(tool_call_id, None)
+            self._approval_results.pop(tool_call_id, None)
 
     def submit_approval(self, tool_call_id: str, approved: bool) -> None:
         """
@@ -159,9 +157,8 @@ class ApprovalQueue:
         # Store the result
         self._approval_results[tool_call_id] = {"approved": approved}
 
-        # Signal the waiting event (if any)
-        if tool_call_id in self._approval_events:
-            self._approval_events[tool_call_id].set()
+        # Wake the tool, or let it pass at once when it starts to wait later
+        self._approval_events[tool_call_id].set()
 
     def get_pending_count(self) -> int:
         """

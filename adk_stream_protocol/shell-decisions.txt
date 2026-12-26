@@ -1,7 +1,6 @@
 # The decisions the shell makes itself, each with its reason (just core-shell-gate).
 # file<TAB>function<TAB>expression<TAB>kind<TAB>reason. A business rule belongs in the core instead.
 adk_stream_protocol/tools/approval_queue.py	submit_approval	approved	branch	log: only picks which line is logged; is_approved made the decision
-adk_stream_protocol/tools/approval_queue.py	submit_approval	tool_call_id in self._approval_events	branch	asyncio: wakes the tool if it already waits (#54: a verdict that comes first is stored, but nobody reads it and the tool times out)
 adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	not approved	branch	acts on is_approved's answer, which the caller passes in as a parameter
 adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	tool_name == "get_location"	branch	dispatch: maps the approved tool's name to the function with its side effect
 adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	tool_name == "get_location"	nesting	dispatch: maps the approved tool's name to the function with its side effect

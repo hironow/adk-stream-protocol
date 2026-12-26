@@ -36,6 +36,9 @@ except ImportError:
 WEATHER_CACHE_TTL = 43200  # 12 hours in seconds
 CACHE_DIR = Path(".cache")
 
+# How long a tool in BIDI mode waits for the user's approval
+APPROVAL_TIMEOUT_SECONDS = 30.0
+
 
 def _get_weather_from_cache(location: str) -> dict[str, Any] | None:
     """Get weather data from file cache if available and not expired."""
@@ -217,6 +220,14 @@ def execute_process_payment(
     return result
 
 
+def _withdraw_approval_request(tool_context: ToolContext) -> None:
+    """Make sure that an answer after the timeout cannot approve a later call with the same ID."""
+    mapping: dict[str, str] = tool_context.session.state.get("confirmation_id_mapping", {})
+    for confirmation_id, tool_call_id in list(mapping.items()):
+        if tool_call_id == tool_context.function_call_id:
+            del mapping[confirmation_id]
+
+
 async def process_payment(
     amount: float,
     recipient: str,
@@ -289,7 +300,9 @@ async def process_payment(
         # Await approval (BLOCKING behavior allows this without blocking event loop)
         try:
             logger.info("[process_payment] ⏳ Awaiting approval...")
-            approval_result = await approval_queue.wait_for_approval(tool_call_id, timeout=30.0)
+            approval_result = await approval_queue.wait_for_approval(
+                tool_call_id, timeout=APPROVAL_TIMEOUT_SECONDS
+            )
             logger.info(f"[process_payment] ✓ Approval received: {approval_result}")
 
             if approval_result.get("approved"):
@@ -305,6 +318,7 @@ async def process_payment(
 
         except TimeoutError:
             logger.error("[process_payment] ⏰ Timeout waiting for approval")
+            _withdraw_approval_request(tool_context)
             return {
                 "success": False,
                 "error": "Approval request timed out",
@@ -471,7 +485,9 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
         # Await approval (BLOCKING behavior allows this without blocking event loop)
         try:
             logger.info("[get_location] ⏳ Awaiting approval...")
-            approval_result = await approval_queue.wait_for_approval(tool_call_id, timeout=30.0)
+            approval_result = await approval_queue.wait_for_approval(
+                tool_call_id, timeout=APPROVAL_TIMEOUT_SECONDS
+            )
             logger.info(f"[get_location] ✓ Approval received: {approval_result}")
 
             if approval_result.get("approved"):
@@ -486,6 +502,7 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
 
         except TimeoutError:
             logger.error("[get_location] ⏰ Timeout waiting for approval")
+            _withdraw_approval_request(tool_context)
             return {
                 "success": False,
                 "error": "Approval request timed out",

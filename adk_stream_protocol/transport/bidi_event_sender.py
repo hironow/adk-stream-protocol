@@ -410,6 +410,13 @@ class BidiEventSender:
         confirmation_id = f"confirm-{uuid.uuid4()}"
         logger.info(f"[BIDI Approval] Injecting approval step for {tool_name}")
 
+        # Save the mapping before the request goes out, because the answer can come at once
+        ensure_session_state_key(self._session, "confirmation_id_mapping", {})
+        self._session.state["confirmation_id_mapping"][confirmation_id] = tool_call_id
+        logger.info(
+            f"[BIDI Approval] Saved confirmation mapping: {confirmation_id} → {tool_call_id} for tool {tool_name}"
+        )
+
         # ADR 0011: Inject start-step to begin approval step
         start_step_sse = 'data: {"type":"start-step"}\n\n'
         await self._send_confirmation_step(
@@ -427,11 +434,4 @@ class BidiEventSender:
         finish_step_sse = 'data: {"type":"finish-step"}\n\n'
         await self._send_confirmation_step(
             finish_step_sse, "finish-step after tool-approval-request"
-        )
-
-        # Save confirmation_id → original_tool_call_id mapping
-        ensure_session_state_key(self._session, "confirmation_id_mapping", {})
-        self._session.state["confirmation_id_mapping"][confirmation_id] = tool_call_id
-        logger.info(
-            f"[BIDI Approval] Saved confirmation mapping: {confirmation_id} → {tool_call_id} for tool {tool_name}"
         )
