@@ -1,0 +1,4 @@
+# Feature flag registry（tbd-audit が毎朝点検する）
+# 1行1フラグ:  name  type  issue  owner  remove_by(YYYY-MM-DD)
+#   type: release（未完成機能を隠す。寿命は limits.release_flag_max_days 以内）/ ops / experiment / permission
+# new-checkout  release  12  alice  2027-01-15

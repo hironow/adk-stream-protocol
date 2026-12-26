@@ -1,5 +1,7 @@
 # ADK Stream Protocol
 
+![trunk-based: queue](.tbd/badge.svg) [![tbd-trunk](https://github.com/hironow/adk-stream-protocol/actions/workflows/tbd-trunk.yaml/badge.svg)](https://github.com/hironow/adk-stream-protocol/actions/workflows/tbd-trunk.yaml)
+
 AI SDK v6 and Google ADK integration demonstrating SSE and WebSocket streaming implementation.
 
 ---

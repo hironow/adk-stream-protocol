@@ -1,0 +1,63 @@
+# Trunk-Based Development policy (schema v1).
+# Parsed strictly by tbd (no shell expansion, unknown/duplicate keys are rejected).
+schema_version: 1
+trunk: main
+# queue : trunk accepts only commits verified by CI (tbd-verify). Use `tbd land` (or `git land`).
+# direct: push directly to trunk; post-land failure opens trunk-red and auto-reverts.
+mode: queue
+queue_prefix: queue/
+release_prefix: release/
+
+build:
+  cmd: just ci
+  local_cmd: just verify
+  local_check: ""
+  postland_cmd: ""
+  retries: 0 # 0 | 1
+  flag_modes:
+    - default
+  # Markdown is linted by the gate too, so no change skips the build
+  skip_paths: []
+  include_paths: []
+
+# A check run of another GitHub App that has to pass as well. No runner waits for it.
+# external_check:
+#   app_id: 123456
+#   name: queue / check
+#   wait_minutes: 60 # how long `tbd land` waits for the result
+
+postland_workflows: []
+repo_files: []
+
+limits:
+  max_lines: 400
+  max_files: 20
+  max_unintegrated_hours: 24
+  release_flag_max_days: 14
+  size_exclude:
+    - '(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|Cargo\.lock|go\.sum|Gemfile\.lock)$'
+    - '\.(pb\.go|min\.js|min\.css)$'
+    - '_pb2\.py$'
+
+policy:
+  issue_pattern: '(^|[^[:alnum:]_./-])#[0-9]+'
+  test_paths:
+    - '(^|/)(tests?|__tests__|spec)/'
+    - '(_test\.(go|py)|\.(test|spec)\.[cm]?[jt]sx?|Test\.(java|kt)|_spec\.rb)$'
+    - '(^|/)test_[^/]*\.py$'
+  skip_patterns:
+    - '\b(it|test|describe)\.(skip|only|todo)\('
+    - '\b(xit|xdescribe|fit|fdescribe)\('
+    - '@pytest\.mark\.(skip|xfail)'
+    - 'pytest\.skip\('
+    - '@unittest\.skip'
+    - '\bt\.Skip(Now|f)?\('
+    - '@(Disabled|Ignore)\b'
+  sensitive_paths:
+    - '^\.github/'
+    - '^\.githooks/'
+    - '^\.claude/'
+    - '^\.tbd/(bin/|config\.yaml$|tbd\.lock$|quarantine$)'
+    # The recipes of the gate itself
+    - '^justfile$'
+  agent_logins: []

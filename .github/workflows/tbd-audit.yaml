@@ -1,0 +1,28 @@
+name: tbd-audit
+# Weekday morning audit of TBD drift and exceptions.
+on:
+  schedule:
+    - cron: "17 0 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MAX_AGE_DAYS: ${{ vars.TBD_RELEASE_MAX_AGE_DAYS || '90' }}
+        run: bash .tbd/bin/tbd audit

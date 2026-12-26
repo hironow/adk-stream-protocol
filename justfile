@@ -62,6 +62,50 @@ lint: lint-py lint-ts
 check: check-py check-ts md-lint check-agents
     @echo "All checks passed."
 
+# Run every offline check at once, without fixing files (no server, no Gemini API call)
+[group("code")]
+[parallel]
+verify: verify-ruff verify-mypy verify-pytest verify-biome verify-tsc verify-vitest verify-markdown verify-agents
+    @echo "Verified."
+
+# Run the commit queue's gate: verify, then the production build (rewrites next-env.d.ts)
+[group("code")]
+ci: verify
+    bun run build
+
+[private]
+verify-ruff:
+    uv run --frozen ruff check .
+
+[private]
+verify-mypy:
+    uv run --frozen mypy .
+
+# The empty key skips the tests that call the paid Gemini API
+[private]
+verify-pytest:
+    GOOGLE_API_KEY= uv run --frozen pytest tests/unit tests/integration tests/test_chunk_player.py -q -n 4
+
+[private]
+verify-biome:
+    bunx biome check .
+
+[private]
+verify-tsc:
+    bunx tsc --noEmit
+
+[private]
+verify-vitest:
+    bunx vitest run --maxWorkers=4
+
+[private]
+verify-markdown:
+    @{{MARKDOWNLINT}} "docs/**/*.md" "README.md" "experiments/**/*.md" "!node_modules/**" "!agents/**"
+
+[private]
+verify-agents:
+    GOOGLE_API_KEY= uv run --frozen python scripts/check_adk_agents.py
+
 
 # ============================================================================
 # Python Code Quality (ruff + mypy)

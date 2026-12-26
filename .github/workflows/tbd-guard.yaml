@@ -1,0 +1,31 @@
+name: tbd-guard
+# Watches non-trunk/non-queue branches and v* tags.
+on:
+  push:
+    branches-ignore: [main, "queue/**"]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  issues: write
+  actions: read
+
+jobs:
+  refs:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Ensure gh
+        if: hashFiles('.tbd/config.yaml') != ''
+        run: bash .tbd/bin/ensure-gh
+      - name: Guard
+        if: hashFiles('.tbd/config.yaml') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STRAY_ACTION: ${{ vars.TBD_STRAY_BRANCH_ACTION || 'delete' }}
+        run: bash .tbd/bin/tbd guard

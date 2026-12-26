@@ -1,0 +1,5 @@
+# 不安定（flaky）なテストの隔離リスト。追加には人のレビュー（Reviewed-by:）が要る
+# 1行1テスト:  test-id  issue  owner  expires(YYYY-MM-DD)   ※期限は最長 3 日、長期化するなら直すか消す
+# ビルドには TBD_QUARANTINE_IDS（空白区切り）として渡る。テストランナー側でこの ID を
+# ブロッキング対象から外す（別ジョブで非ブロッキング実行する）よう配線する
+# tests/test_api.py::test_timeout  57  alice  2026-12-05

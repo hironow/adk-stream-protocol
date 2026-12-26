@@ -1,0 +1,14 @@
+# 人が答える箇所。1 行 1 件、タブ区切りで id、合図、答え方、待つ間にしてよいこと
+approval-size	TBD-APPROVAL-REASON <sha> approval-size	admin / maintain の人が差分を確かめ、コミットが参照する issue に /tbd approve <sha> とコメントする。または人が Reviewed-by: と TBD-Large-Change: <刻めない理由> を付ける	queue に残したまま別の issue を進める。刻めるなら刻んで出し直す
+approval-sensitive-path	TBD-APPROVAL-REASON <sha> approval-sensitive-path	admin / maintain の人がガードレールの変更を確かめ、コミットが参照する issue に /tbd approve <sha> とコメントする。または人が Reviewed-by: を付ける	queue に残したまま別の issue を進める
+approval-quarantine	TBD-APPROVAL-REASON <sha> approval-quarantine	admin / maintain の人が、隔離に issue・担当・期限（最長 3 日）があるかを確かめ、コミットが参照する issue に /tbd approve <sha> とコメントする。または人が Reviewed-by: を付ける	隔離したテストを直す作業を進める
+no-result	TBD-NO-RESULT <run>	人が止まった原因（ランナーの喪失など）を確かめ、その run の失敗したジョブをやり直す（gh run rerun <run> --failed）	出し直さない。queue に残したまま別の issue を進める
+guard-guardrail-change	TBD-HUMAN-CHECK guard-guardrail-change	Claude Code が人に確認を求める。人が変更の中身を確かめ、そのツール呼び出しを許すか断る。許した変更のコミットは、queue で approval-sensitive-path（.tbd/quarantine なら approval-quarantine）の承認を待つ	ガードレール以外のファイルの作業を進める
+guard-release	TBD-HUMAN-CHECK guard-release	ガードがブロックする。リリース担当の人が自分の端末で tbd release を実行する。管理者による反映（TBD_ADMIN_LAND）も人だけが行う	リリースに入れたい変更を tbd land で trunk に入れる
+guard-approve	TBD-HUMAN-CHECK guard-approve	ガードがブロックする。admin / maintain の人が、コミットが参照する issue に /tbd approve <sha> とコメントする。エージェントは tbd land が出した 1 行を人に伝えるだけ	queue に残したまま別の issue を進める
+guard-trailer	TBD-HUMAN-CHECK guard-trailer	ガードがブロックする。人が自分の端末で Reviewed-by:（大きいコミットは TBD-Large-Change: も）を付ける。または、トレーラーのないまま tbd land で出したコミットを人が queue で承認する	トレーラーを付けずに tbd land で出し、承認を待つ
+audit-queue-stale	TBD-HUMAN-CHECK audit-queue-stale	毎日の監査 issue の行の末尾に付く。人が queue に残った理由を確かめる。承認待ちなら admin / maintain の人がコミットが参照する issue に /tbd approve <sha> とコメントし、止まったままなら作り直させ、不要なら queue のブランチを消す	queue のブランチに触らず、別の issue を進める
+audit-release-branch	TBD-HUMAN-CHECK audit-release-branch	毎日の監査 issue の行の末尾に付く。リリース担当の人が、本番で使っていなければ自分の端末で tbd release retire <ブランチ> を実行する	release ブランチに触らず、trunk で作業を進める
+audit-stray-branch	TBD-HUMAN-CHECK audit-stray-branch	毎日の監査 issue の行の末尾に付く。人がブランチの中身を確かめ、要るものを trunk に載せるか、ブランチを消すかを決める	ブランチを消さず、別の issue を進める
+audit-open-pr	TBD-HUMAN-CHECK audit-open-pr	毎日の監査 issue の行の末尾に付く。人が PR の中身を確かめ、要るものを trunk へのコミットに移してから PR を閉じる	PR を閉じず、別の issue を進める
+audit-exception-trailer	TBD-HUMAN-CHECK audit-exception-trailer	毎日の監査 issue の行の末尾に付く。人がそのコミットの例外（TBD-Large-Change: や TBD-Test-Change:）が妥当だったかを確かめ、監査 issue を閉じる。閉じた issue にあるコミットは次から出ない	例外のトレーラーを書かず、別の issue を進める

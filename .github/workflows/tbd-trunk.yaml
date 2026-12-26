@@ -1,0 +1,116 @@
+name: tbd-trunk
+# Post-land verification on trunk and release branches; advances refs/tbd/last-green or auto-reverts.
+on:
+  push:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: tbd-trunk-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      flaky: ${{ steps.build.outputs.flaky }}
+      judged: ${{ steps.build.outputs.judged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Install uv, just and bun
+        env:
+          UV_VERSION: 0.14.0
+          UV_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+          JUST_VERSION: 1.60.0
+          BUN_VERSION: 1.5.0
+          BUN_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o uv.tar.gz "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          printf '%s  %s\n' "$UV_SHA256" uv.tar.gz "$BUN_SHA256" bun.zip | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar xzf uv.tar.gz --strip-components=1 -C "$HOME/.local/bin"
+          unzip -jq bun.zip -d "$HOME/.local/bin"
+          ln -sf bun "$HOME/.local/bin/bunx"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/uv" tool install "rust-just==$JUST_VERSION"
+      - name: Install dependencies
+        run: |
+          uv sync --locked
+          bun install --frozen-lockfile
+      - name: Post-land build
+        id: build
+        run: bash .tbd/bin/tbd build postland
+
+  policy:
+    if: github.event_name == 'push' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Check pushed commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd trunk-policy
+
+  red:
+    needs: build
+    # A job that times out ends as cancelled, not as failure.
+    if: always() && needs.build.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Tell people that the check gave no result
+        if: needs.build.result != 'failure' || needs.build.outputs.judged != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd on-red no-result
+      - name: Notify and auto-revert
+        if: needs.build.result == 'failure' && needs.build.outputs.judged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTO_REVERT: ${{ vars.TBD_AUTO_REVERT || 'true' }}
+        run: bash .tbd/bin/tbd on-red
+
+  green:
+    needs: build
+    if: needs.build.result == 'success' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Advance last-green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd on-green
+      - name: Report flaky test
+        if: needs.build.outputs.flaky == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE: postland
+        run: bash .tbd/bin/tbd report-flaky

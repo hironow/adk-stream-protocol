@@ -1,0 +1,53 @@
+name: tbd-approve
+# Re-runs a queue run that waits for an approval or the external check, when that has come, and does what a run that
+# stopped on the way left undone. Writes the commands /tbd freeze, /tbd designate <sha> and /tbd unfreeze into the line
+# of the queue, and answers them. Lets the other changes go on when somebody deletes a queue branch.
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [tbd-queue]
+    types: [completed]
+  workflow_dispatch: # by the last job of a run that a job started: GitHub sends no workflow_run for such a run
+    inputs:
+      run:
+        description: ID of the tbd-queue run that ends
+        required: true
+      attempt:
+        description: its attempt
+        required: true
+  delete:
+  # status: # with external_check in .tbd/config.yaml: its GitHub App writes the status tbd/external after the check run
+
+permissions:
+  # The line of the queue is a ref.
+  contents: write
+  actions: write
+  issues: write
+  checks: read
+  # A landing repeats the check of a run that a job started as a commit status: GitHub does not count such a check as required.
+  statuses: write
+
+jobs:
+  requeue:
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/tbd') && github.event.comment.user.type == 'User') ||
+      (github.event_name == 'workflow_run' && contains(fromJSON('["failure","cancelled","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) && startsWith(github.event.workflow_run.head_branch, 'queue/')) ||
+      (github.event_name == 'delete' && github.event.ref_type == 'branch' && startsWith(github.event.ref, 'queue/')) ||
+      (github.event_name == 'status' && github.event.context == 'tbd/external' && github.event.state != 'pending') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          sparse-checkout: .tbd
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Re-run the queue entry when what it waits for has come
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: bash .tbd/bin/tbd approve-requeue ${RUN:+completed "$RUN" "$ATTEMPT"}

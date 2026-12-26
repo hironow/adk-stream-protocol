@@ -1,0 +1,163 @@
+name: tbd-queue
+# Commit queue: verifies queue/* commits and fast-forwards trunk on success.
+on:
+  push:
+    branches: ["queue/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+  checks: read
+  # A landing repeats the check of a run that a job started as a commit status: GitHub does not count such a check as required.
+  statuses: write
+
+jobs:
+  # Fit this job to the repository. It runs before anyone approves the commit, so its token can only read.
+  build:
+    name: build
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      flaky: ${{ steps.build.outputs.flaky }}
+      judged: ${{ steps.build.outputs.judged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install uv, just and bun
+        env:
+          UV_VERSION: 0.14.0
+          UV_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+          JUST_VERSION: 1.60.0
+          BUN_VERSION: 1.5.0
+          BUN_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o uv.tar.gz "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          printf '%s  %s\n' "$UV_SHA256" uv.tar.gz "$BUN_SHA256" bun.zip | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar xzf uv.tar.gz --strip-components=1 -C "$HOME/.local/bin"
+          unzip -jq bun.zip -d "$HOME/.local/bin"
+          ln -sf bun "$HOME/.local/bin/bunx"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/uv" tool install "rust-just==$JUST_VERSION"
+      - name: Install dependencies
+        run: |
+          uv sync --locked
+          bun install --frozen-lockfile
+      - name: Build
+        id: build
+        run: bash .tbd/bin/tbd build verify
+
+  # An approval re-runs this job and the ones after it, not the build.
+  tbd-verify:
+    name: tbd-verify
+    needs: build
+    # always(): GitHub counts a required check that was skipped as passed.
+    if: ${{ always() && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      flaky: ${{ needs.build.outputs.flaky }}
+      awaiting: ${{ steps.policy.outputs.awaiting }}
+      waiting: ${{ steps.policy.outputs.waiting }}
+      approve: ${{ steps.policy.outputs.approve }}
+      reasons: ${{ steps.policy.outputs.reasons }}
+      judged: ${{ steps.policy.outputs.judged == 'true' || (steps.checks.outcome == 'failure' && needs.build.outputs.judged == 'true') }}
+    steps:
+      - name: Every check passed
+        id: checks
+        env:
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "build: $BUILD"
+          [ "$BUILD" = success ]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Policy (fast-forward, commit rules, red trunk)
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd queue-verify
+
+  land:
+    needs: tbd-verify
+    if: ${{ !cancelled() && needs.tbd-verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Land what is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd queue-land
+      - name: Report flaky test
+        if: needs.tbd-verify.outputs.flaky == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGE: queue
+        run: bash .tbd/bin/tbd report-flaky
+
+  reject:
+    needs: tbd-verify
+    if: failure() && !cancelled() && needs.tbd-verify.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Drop the queue entry and tell the author
+        if: needs.tbd-verify.outputs.awaiting != 'true' && needs.tbd-verify.outputs.judged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd queue-reject drop
+      - name: Keep the queue entry when the check gave no result
+        if: needs.tbd-verify.outputs.judged != 'true' && needs.tbd-verify.outputs.waiting != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .tbd/bin/tbd queue-reject no-result
+      - name: Keep the queue entry and ask for approval
+        if: needs.tbd-verify.outputs.awaiting == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVE: ${{ needs.tbd-verify.outputs.approve }}
+          REASONS: ${{ needs.tbd-verify.outputs.reasons }}
+        run: bash .tbd/bin/tbd ask-approval
+      - name: Keep the queue entry until the external check ends
+        if: needs.tbd-verify.outputs.waiting == 'true'
+        run: echo "tbd-approve runs tbd-verify again when the external check has ended."
+
+  # GitHub tells tbd-approve when a run ends, but not when a job started that run. So such a run tells its end itself.
+  tell-end:
+    needs: [tbd-verify, land, reject]
+    if: ${{ always() && github.actor == 'github-actions[bot]' && needs.land.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .tbd
+      - name: Ensure gh
+        run: bash .tbd/bin/ensure-gh
+      - name: Let tbd-approve follow up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tbd-approve.yaml --raw-field "run=$GITHUB_RUN_ID" --raw-field "attempt=$GITHUB_RUN_ATTEMPT"

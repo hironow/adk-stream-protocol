@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="127" height="20" role="img" aria-label="trunk-based: queue">
+<title>trunk-based: queue</title>
+<rect width="82" height="20" fill="#555"/>
+<rect x="82" width="45" height="20" fill="#2da44e"/>
+<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
+<text x="41" y="14">trunk-based</text>
+<text x="104" y="14">queue</text>
+</g>
+</svg>

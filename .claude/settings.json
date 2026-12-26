@@ -1,0 +1,26 @@
+{
+  "env": {
+    "TBD_AGENT": "claude-code"
+  },
+  "permissions": {
+    "deny": [
+      "Bash(gh pr create:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.tbd/bin/tbd\" guard-tool"
+          }
+        ]
+      }
+    ]
+  }
+}
