@@ -29,6 +29,7 @@ from loguru import logger
 
 from adk_stream_protocol.core.live_turn import is_answer_complete
 from adk_stream_protocol.core.tool_result import tool_error
+from adk_stream_protocol.core.transcription import repeats_the_pieces
 from adk_stream_protocol.testing.chunk_logger import Mode, chunk_logger
 
 
@@ -547,9 +548,11 @@ class StreamProtocolConverter:
             f"text_preview='{transcription.text[:100]}...'"
         )
 
-        # Check if this is final transcription with full text (Gemini 2.0 behavior)
-        # If finished=True and text matches accumulated, skip (duplicate summary)
-        if finished and transcription.text == self._output_transcription_accumulated:
+        if repeats_the_pieces(
+            transcription.text,
+            finished=bool(finished),
+            pieces=self._output_transcription_accumulated,
+        ):
             logger.info(
                 "[OUTPUT TRANSCRIPTION] Filtering duplicate final summary "
                 "(finished=True, matches accumulated text)"
