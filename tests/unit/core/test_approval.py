@@ -7,6 +7,7 @@ import pytest
 from adk_stream_protocol.core.approval import (
     ApprovalStep,
     approval_step,
+    holds_approval_and_result,
     is_approved,
     rejection_result,
 )
@@ -108,3 +109,19 @@ def test_other_events_are_sent_even_for_a_waiting_call(event_type: str | None) -
 )
 def test_denied_tool_returns_a_failure(tool_name: str, expected: dict[str, Any]) -> None:
     assert rejection_result(tool_name) == expected
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "state", "verdict", "expected"),
+    [
+        ("get_location", "output-available", True, True),
+        ("get_location", "output-available", None, False),
+        ("get_location", "approval-responded", True, False),
+        ("process_payment", "output-available", True, False),
+        (None, "output-available", True, False),
+    ],
+)
+def test_only_an_approved_browser_tool_brings_its_result_with_the_approval(
+    tool_name: str | None, state: str, verdict: Any, expected: bool
+) -> None:
+    assert holds_approval_and_result(tool_name=tool_name, state=state, verdict=verdict) is expected

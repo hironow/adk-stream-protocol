@@ -105,7 +105,7 @@ class ApprovalQueue:
                 when the tools that asked before have their decision
 
         Returns:
-            Approval result dict: {"approved": bool}
+            Approval result dict: {"approved": bool, "payload": what the page sent with it or None}
 
         Raises:
             TimeoutError: If approval is not received within timeout period
@@ -138,7 +138,7 @@ class ApprovalQueue:
             self._approval_events.pop(tool_call_id, None)
             self._approval_results.pop(tool_call_id, None)
 
-    def submit_approval(self, tool_call_id: str, approved: bool) -> None:
+    def submit_approval(self, tool_call_id: str, approved: bool, payload: Any = None) -> None:
         """
         Submit approval decision (called by WebSocket handler).
 
@@ -149,6 +149,7 @@ class ApprovalQueue:
             tool_call_id: Unique identifier for this tool call
             approved: True if approved. Any other value denies, because the verdict is
                 unchecked JSON from the client (the string "denied" is truthy).
+            payload: The result, when the page ran the approved tool itself
         """
         approved = is_approved(approved)
         logger.info("=" * 80)
@@ -159,7 +160,7 @@ class ApprovalQueue:
         logger.info("=" * 80)
 
         # Store the result
-        self._approval_results[tool_call_id] = {"approved": approved}
+        self._approval_results[tool_call_id] = {"approved": approved, "payload": payload}
 
         # Wake the tool, or let it pass at once when it starts to wait later
         self._approval_events[tool_call_id].set()

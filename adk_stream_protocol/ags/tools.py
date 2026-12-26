@@ -469,6 +469,14 @@ async def execute_get_location(session_id: str, function_call_id: str | None) ->
             assert_never(result_or_error)
 
 
+async def _location_after_approval(tool_context: ToolContext, sent_by_page: Any) -> dict[str, Any]:
+    """Return the location that came with the approval, or ask the page for it."""
+    if sent_by_page is not None:
+        return sent_by_page
+    logger.info("[get_location] Executing frontend delegation")
+    return await execute_get_location(tool_context.session.id, tool_context.function_call_id)
+
+
 async def get_location(tool_context: ToolContext) -> dict[str, Any]:
     """
     Get user's current location (requires user approval).
@@ -524,11 +532,9 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
             approval_result = await approval_queue.wait_for_approval(
                 tool_call_id, timeout=APPROVAL_TIMEOUT_SECONDS
             )
-            logger.info(f"[get_location] ✓ Approval received: {approval_result}")
-
             if approval_result.get("approved"):
-                logger.info("[get_location] ✅ APPROVED - executing frontend delegation")
-                return await execute_get_location(tool_context.session.id, tool_call_id)
+                logger.info("[get_location] ✅ APPROVED")
+                return await _location_after_approval(tool_context, approval_result.get("payload"))
             else:
                 logger.info("[get_location] ❌ DENIED - rejecting location access")
                 return {
@@ -545,6 +551,5 @@ async def get_location(tool_context: ToolContext) -> dict[str, Any]:
             }
 
     # SSE mode: ADK handles confirmation automatically via require_confirmation=True
-    # Execute frontend delegation directly (ADK has already handled approval)
-    logger.info("[get_location] SSE mode - executing frontend delegation")
-    return await execute_get_location(tool_context.session.id, tool_context.function_call_id)
+    confirmation = tool_context.tool_confirmation
+    return await _location_after_approval(tool_context, confirmation and confirmation.payload)

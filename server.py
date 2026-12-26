@@ -64,7 +64,6 @@ from adk_stream_protocol import (  # noqa: E402
 
 # Private imports (internal implementation details)
 from adk_stream_protocol.adk.session import clear_sessions, get_or_create_session  # noqa: E402
-from adk_stream_protocol.protocol.message_types import ToolCallState  # noqa: E402
 from adk_stream_protocol.testing.chunk_logger import chunk_logger  # noqa: E402
 from adk_stream_protocol.tools.confirmation_service import (  # noqa: E402
     ConfirmationDelegate,
@@ -268,8 +267,7 @@ def _process_latest_message(
         # Check if this is a tool confirmation response
         # Note: The tool_name will be the original tool (e.g., process_payment), not adk_request_confirmation
         has_confirmation = last_message.parts is not None and any(
-            isinstance(part, ToolUsePart) and part.state == ToolCallState.APPROVAL_RESPONDED
-            for part in last_message.parts
+            isinstance(part, ToolUsePart) and part.answers_approval() for part in last_message.parts
         )
 
         if has_confirmation:

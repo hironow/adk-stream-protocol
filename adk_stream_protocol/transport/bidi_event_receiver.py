@@ -326,7 +326,9 @@ class BidiEventReceiver:
         )
 
         # Submit to approval_queue (this unblocks the BLOCKING tool function)
-        approval_queue.submit_approval(original_tool_call_id, approved)
+        approval_queue.submit_approval(
+            original_tool_call_id, approved, response_data.get("payload")
+        )
 
         # Clean up pending_long_running_calls to allow final tool-output-available to be sent
         # IMPORTANT: Without this, BidiEventSender will skip the final result event

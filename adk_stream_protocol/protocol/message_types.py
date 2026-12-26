@@ -43,6 +43,8 @@ from loguru import logger
 from PIL import Image
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from adk_stream_protocol.core.approval import holds_approval_and_result
+
 
 # ============================================================
 # Image Processing Helpers
@@ -247,6 +249,14 @@ class ToolUsePart(BaseModel):
             # Extract tool name from type (e.g., "tool-change_bgm" -> "change_bgm")
             self.tool_name = self.type[5:]  # Remove "tool-" prefix
 
+    def answers_approval(self) -> bool:
+        """Whether this part tells what the user decided about the call."""
+        return self.state == ToolCallState.APPROVAL_RESPONDED or holds_approval_and_result(
+            tool_name=self.tool_name,
+            state=self.state,
+            verdict=self.approval and self.approval.approved,
+        )
+
 
 class ToolResultPart(BaseModel):
     """
@@ -436,10 +446,10 @@ class ChatMessage(BaseModel):
             )
             return
 
-        # Handle APPROVAL_RESPONDED state (user's approval/denial response)
+        # Handle the user's approval/denial response
         # ADR 0002: Any tool can be in approval-responded state (not just adk_request_confirmation)
         # The approval.id is used as the confirmation_id to map back to the original tool
-        if part.state == ToolCallState.APPROVAL_RESPONDED:
+        if part.answers_approval():
             # Extract approval decision and approval ID
             if part.approval is None:
                 logger.warning("[AI SDK v6] Missing approval metadata in approval-responded state")
@@ -457,10 +467,13 @@ class ChatMessage(BaseModel):
             # Create ADK FunctionResponse for adk_request_confirmation with approval decision
             # ADR 0002: Use approval.id as the function response ID (this is the confirmation_id)
             # The backend's confirmation_id_mapping will resolve this to the original tool_call_id
+            response: dict[str, Any] = {"confirmed": confirmed}
+            if part.state == ToolCallState.OUTPUT_AVAILABLE:
+                response["payload"] = part.output  # the field of ADK's ToolConfirmation
             function_response = types.FunctionResponse(
                 id=approval_id,
                 name="adk_request_confirmation",
-                response={"confirmed": confirmed},
+                response=response,
             )
             adk_parts.append(types.Part(function_response=function_response))
             return

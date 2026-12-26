@@ -18,6 +18,14 @@ def is_approved(verdict: object) -> bool:
     return verdict is True
 
 
+def holds_approval_and_result(*, tool_name: str | None, state: str | None, verdict: object) -> bool:
+    """Whether the page ran the approved tool itself, and sends its result with the approval.
+
+    The AI SDK keeps one state per call, so the result takes the place of "approval-responded".
+    """
+    return tool_name == "get_location" and state == "output-available" and is_approved(verdict)
+
+
 def approval_step(  # noqa: PLR0913 - every value the rule reads
     *,
     event_type: str | None,
