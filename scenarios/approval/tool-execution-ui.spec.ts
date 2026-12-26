@@ -1,286 +1,160 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { navigateToChat, selectBackendMode, sendTextMessage } from "../helpers";
 
 /**
  * Tool Execution UI - Core Tests
  *
- * Comprehensive tests for tool execution and approval UI.
- * Tests both Server Execute (tool approval) and Frontend Execute patterns.
- *
- * Test Focus:
- * - Tool invocation UI rendering
- * - Tool approval workflow (Server Execute)
- * - Frontend tool execution display
- * - Tool execution states and result display
+ * How the page shows a tool: its call, the approval, and its result.
+ * The requests are ones that the fake model understands (fake/gemini.py).
  */
 test.describe("Tool Execution UI (Core)", () => {
+  const toolNames = (page: Page) => page.getByTestId("tool-name");
+  const toolStates = (page: Page) => page.getByTestId("tool-state");
+  const button = (page: Page, name: string) =>
+    page.getByRole("button", { name, exact: true });
+
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
+    await navigateToChat(page);
   });
 
   test("should display tool invocation UI when tool is called", async ({
     page,
   }) => {
-    // Given: ADK SSE mode with tool usage
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given
+    await selectBackendMode(page, "adk-sse");
 
-    // When: Send a message that will trigger a tool call
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Search for AI news");
-    await chatInput.press("Enter");
+    // When
+    await sendTextMessage(page, "What is the weather in Tokyo?");
 
-    // Wait for user message to appear
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible({ timeout: 10000 });
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Search for AI news",
-    );
-
-    // Then: Tool invocation UI should appear
-    // Note: Tool name display depends on component implementation
-    // We verify that some content appears beyond just the user message
-    await page.waitForTimeout(3000); // Wait for potential tool call
-
-    // Verify page is still functional
-    const bodyText = await page.textContent("body");
-    expect(bodyText).toBeTruthy();
+    // Then
+    await expect(toolNames(page)).toHaveText(["get_weather"]);
+    await expect(toolStates(page)).toHaveText(["Completed"]);
   });
 
   test("should show approval buttons for tool requiring confirmation", async ({
     page,
   }) => {
-    // Given: ADK SSE mode (Server Execute pattern)
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given
+    await selectBackendMode(page, "adk-sse");
 
-    // When: Send a message that requires tool approval
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Delete all files");
-    await chatInput.press("Enter");
+    // When
+    await sendTextMessage(page, "Please send $50 to John");
 
-    // Wait for user message
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Delete all files",
-    );
-
-    // Then: Approval UI should appear
-    // Note: Actual UI depends on component implementation
-    // This is a smoke test to verify no crashes
-    await page.waitForTimeout(3000);
-
-    const bodyContent = await page.textContent("body");
-    expect(bodyContent).toBeTruthy();
+    // Then
+    await expect(toolNames(page)).toHaveText(["process_payment"]);
+    await expect(toolStates(page)).toHaveText(["Approval Required"]);
+    await expect(button(page, "Approve")).toBeVisible();
+    await expect(button(page, "Deny")).toBeVisible();
   });
 
   test("should handle tool approval and show result", async ({ page }) => {
-    // Given: ADK SSE mode with tool approval flow
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given: A payment waits for the approval
+    await selectBackendMode(page, "adk-sse");
+    await sendTextMessage(page, "Please send $50 to John");
 
-    // When: Send message that triggers tool approval
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Search the web for latest AI developments");
-    await chatInput.press("Enter");
+    // When
+    await button(page, "Approve").click();
 
-    // Wait for message to appear
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Search the web",
+    // Then: The payment is done
+    await expect(toolStates(page)).toHaveText(["Completed"]);
+    await expect(page.locator("pre", { hasText: "transaction_id" })).toHaveText(
+      /"recipient": "John"/,
     );
-
-    // Then: Approve button must appear for SSE mode tool approval
-    const approveButton = page
-      .locator('button:has-text("Approve"), button:has-text("approve")')
-      .first();
-    await expect(approveButton).toBeVisible({ timeout: 10000 });
-
-    // When: Click approve
-    await approveButton.click();
-
-    // Then: Chat input should remain functional after approval
-    await expect(chatInput).toBeEnabled({ timeout: 10000 });
   });
 
   test("should display tool execution result inline", async ({ page }) => {
-    // Given: ADK BIDI mode (Frontend Execute pattern)
-    const adkBidiButton = page.getByRole("button", { name: /ADK BIDI/i });
-    await adkBidiButton.click();
+    // Given
+    await selectBackendMode(page, "adk-bidi");
 
-    // When: Send message that triggers frontend tool execution
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Change BGM to lofi");
-    await chatInput.press("Enter");
+    // When
+    await sendTextMessage(page, "What is the weather in Tokyo?");
 
-    // Wait for message to appear
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Change BGM",
-    );
-
-    // Wait for tool execution
-    await page.waitForTimeout(3000);
-
-    // Then: Tool execution should complete
-    // Frontend Execute tools run automatically without approval
-    const bodyContent = await page.textContent("body");
-    expect(bodyContent).toContain("Change BGM");
+    // Then
+    await expect(toolStates(page)).toHaveText(["Completed"]);
+    await expect(page.locator("pre", { hasText: "temperature" })).toBeVisible();
   });
 
   test("should show multiple tool invocations in sequence", async ({
     page,
   }) => {
-    // Given: ADK SSE mode
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given
+    await selectBackendMode(page, "adk-sse");
 
-    // When: Send message that might trigger multiple tools
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Research AI news and summarize the findings");
-    await chatInput.press("Enter");
-
-    // Wait for message
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Research AI news",
+    // When: A request that needs two tools
+    await sendTextMessage(
+      page,
+      "What is the weather in Tokyo? And play track 2",
     );
 
-    // Wait for tool invocations
-    await page.waitForTimeout(5000);
-
-    // Then: Multiple tool calls might appear
-    // Verify page remains functional with complex tool flows
-    const bodyContent = await page.textContent("body");
-    expect(bodyContent).toBeTruthy();
-    expect(bodyContent!.length).toBeGreaterThan(50);
+    // Then
+    await expect(toolNames(page)).toHaveText(["get_weather", "change_bgm"]);
+    await expect(toolStates(page)).toHaveText(["Completed", "Completed"]);
   });
 
   test("should preserve tool results when switching modes", async ({
     page,
   }) => {
-    // Given: Start in ADK SSE mode and execute a tool
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given: A tool has run in one mode
+    await selectBackendMode(page, "adk-sse");
+    await sendTextMessage(page, "What is the weather in Tokyo?");
+    await expect(toolStates(page)).toHaveText(["Completed"]);
+    const weather = page.locator("pre", { hasText: "temperature" });
+    await expect(weather).toBeVisible();
 
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Get current time");
-    await chatInput.press("Enter");
+    // When
+    await selectBackendMode(page, "gemini");
 
-    // Wait for user message
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Get current time",
-    );
-
-    // Wait for tool execution
-    await page.waitForTimeout(3000);
-
-    // When: Switch to Gemini mode
-    const geminiButton = page.getByRole("button", { name: /Gemini Direct/i });
-    await geminiButton.click();
-
-    // Then: Previous messages and tool results should still be visible
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Get current time",
-    );
-
-    // Verify page content is preserved
-    const bodyText = await page.textContent("body");
-    expect(bodyText).toContain("Get current time");
+    // Then
+    await expect(toolNames(page)).toHaveText(["get_weather"]);
+    await expect(toolStates(page)).toHaveText(["Completed"]);
+    await expect(weather).toBeVisible();
   });
 
   test("should handle tool execution in each mode", async ({ page }) => {
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
+    // When: The same page uses a tool in one mode after the other
+    await selectBackendMode(page, "adk-sse");
+    await sendTextMessage(page, "What is the weather in Tokyo?");
+    await expect(toolStates(page)).toHaveText(["Completed"]);
+    await selectBackendMode(page, "adk-bidi");
+    await sendTextMessage(page, "What is the weather in Paris?");
 
-    // Test ADK SSE mode with tool
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
-    await chatInput.fill("What is the weather?");
-    await chatInput.press("Enter");
-    const firstUserMessage = page.getByTestId("message-user").first();
-    await expect(firstUserMessage).toBeVisible();
-    await expect(firstUserMessage.getByTestId("message-text")).toContainText(
-      "What is the weather",
-    );
-    await page.waitForTimeout(3000);
-
-    // Test ADK BIDI mode with tool
-    const adkBidiButton = page.getByRole("button", { name: /ADK BIDI/i });
-    await adkBidiButton.click();
-    await page.waitForTimeout(500);
-    await chatInput.fill("Play some music");
-    await chatInput.press("Enter");
-    const secondUserMessage = page.getByTestId("message-user").nth(1);
-    await expect(secondUserMessage).toBeVisible();
-    await expect(secondUserMessage.getByTestId("message-text")).toContainText(
-      "Play some music",
-    );
-    await page.waitForTimeout(3000);
-
-    // Then: Both tool executions should complete without errors
-    const bodyContent = await page.textContent("body");
-    expect(bodyContent).toContain("What is the weather");
-    expect(bodyContent).toContain("Play some music");
+    // Then
+    await expect(toolNames(page)).toHaveText(["get_weather", "get_weather"]);
+    await expect(toolStates(page)).toHaveText(["Completed", "Completed"]);
   });
 
   test("should display tool name and arguments clearly", async ({ page }) => {
-    // Given: ADK BIDI mode for frontend execution
-    const adkBidiButton = page.getByRole("button", { name: /ADK BIDI/i });
-    await adkBidiButton.click();
+    // Given
+    await selectBackendMode(page, "adk-bidi");
 
-    // When: Send message with specific tool call
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Change background music to jazz");
-    await chatInput.press("Enter");
+    // When
+    await sendTextMessage(page, "What is the weather in Tokyo?");
 
-    // Wait for message
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Change background music",
-    );
-
-    // Wait for tool invocation UI
-    await page.waitForTimeout(3000);
-
-    // Then: Tool information should be displayed
-    // Note: Exact format depends on component implementation
-    const bodyText = await page.textContent("body");
-    expect(bodyText).toBeTruthy();
+    // Then
+    await expect(toolNames(page)).toHaveText(["get_weather"]);
+    await expect(page.locator("pre").first()).toHaveText(/"location": "Tokyo"/);
   });
 
   test("should show loading state during tool execution", async ({ page }) => {
-    // Given: ADK SSE mode
-    const adkSseButton = page.getByRole("button", { name: /ADK SSE/i });
-    await adkSseButton.click();
+    // Given: A payment waits for the approval, and the backend will answer only when the test says so
+    await selectBackendMode(page, "adk-sse");
+    await sendTextMessage(page, "Please send $50 to John");
+    await expect(button(page, "Approve")).toBeVisible();
+    let letBackendAnswer = () => {};
+    const backendMayAnswer = new Promise<void>((resolve) => {
+      letBackendAnswer = resolve;
+    });
+    await page.route("**/stream", async (route) => {
+      await backendMayAnswer;
+      await route.continue();
+    });
 
-    // When: Send message that triggers tool
-    const chatInput = page.locator('input[placeholder="Type your message..."]');
-    await chatInput.fill("Analyze this data");
-    await chatInput.press("Enter");
+    // When
+    await button(page, "Approve").click();
 
-    // Wait for message
-    const userMessage = page.getByTestId("message-user").first();
-    await expect(userMessage).toBeVisible();
-    await expect(userMessage.getByTestId("message-text")).toContainText(
-      "Analyze this data",
-    );
-
-    // Then: Some loading or execution indicator should appear
-    // Check for common loading indicators
-    await page.waitForTimeout(2000);
-
-    // Look for loading indicators (spinner, "executing", etc.)
-    const bodyContent = await page.textContent("body");
-    expect(bodyContent).toBeTruthy();
-
-    // Verify page remains responsive during execution
-    await expect(chatInput).toBeVisible();
+    // Then
+    await expect(toolStates(page)).toHaveText(["Processing Approval..."]);
+    letBackendAnswer();
+    await expect(toolStates(page)).toHaveText(["Completed"]);
   });
 });
