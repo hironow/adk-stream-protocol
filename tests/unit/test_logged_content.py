@@ -19,9 +19,8 @@ from adk_stream_protocol.logging_config import (
 @pytest.fixture
 def log_file(tmp_path: Path) -> Iterator[Path]:
     """The log file of a server that has just started."""
-    path = tmp_path / "server.log"
     configure_logging()
-    add_log_file(path)
+    path = add_log_file(tmp_path, "test")
     yield path
     configure_logging()
 
@@ -118,7 +117,7 @@ def test_library_can_log_on_a_level_of_its_own(log_file: Path) -> None:
 def test_library_is_logged_once_however_often_logging_is_configured(log_file: Path) -> None:
     # given
     configure_logging()
-    add_log_file(log_file)
+    add_log_file(log_file.parent, "test")
 
     # when
     logging.getLogger("some.library").warning("Slow")
@@ -132,7 +131,7 @@ def test_traceback_does_not_show_the_values_of_variables(
 ) -> None:
     # given
     configure_logging()
-    add_log_file(log_file)
+    add_log_file(log_file.parent, "test")
     recipient = "Alice"
 
     # when

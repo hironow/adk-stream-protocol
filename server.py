@@ -127,13 +127,10 @@ def _get_user(api_key: str | None = None) -> str:
 
 
 # Configure file logging
-log_dir = Path("logs")
-log_dir.mkdir(exist_ok=True)
 # session id or time jst format for uniqueness
 jst_format = "%Y%m%d_%H%M%S"
 jst_time_str = datetime.now(timezone(timedelta(hours=9))).strftime(jst_format)
-log_file = log_dir / f"server_{os.getenv('CHUNK_LOGGER_SESSION_ID', jst_time_str)}.log"
-add_log_file(log_file)
+log_file = add_log_file(Path("logs"), os.getenv("CHUNK_LOGGER_SESSION_ID", jst_time_str))
 
 logger.info("ADK Backend Server starting up...")
 logger.info(f"Logging to: {log_file}")

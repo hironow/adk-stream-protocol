@@ -21,15 +21,19 @@ Note:
     - File logs always use DEBUG level for full diagnostics
 """
 
+import contextlib
 import logging
 import os
+import stat
 import sys
+import time
 import traceback
 from pathlib import Path
 
 from loguru import logger
 
 from adk_stream_protocol.core.log_content import describe_content, describe_error
+from adk_stream_protocol.core.log_retention import is_outdated
 
 
 # Valid log levels (loguru-compatible)
@@ -124,13 +128,31 @@ def configure_logging() -> None:
     logger.debug(f"Logging configured: console level={level}")
 
 
-def add_log_file(path: Path) -> None:
-    """Write everything from DEBUG on into the file at `path` too, and keep it for 7 days."""
+def add_log_file(folder: Path, run: str) -> Path:
+    """Write everything from DEBUG on into the file of this run too, and return its path.
+
+    A log goes away 7 days after its last line, also the log of another run. The file is cut every
+    day, because a server can run for long, and runs can share one name.
+    """
+    folder.mkdir(exist_ok=True)
+    _delete_outdated_logs(folder)
+    path = folder / f"server_{run}.log"
     logger.add(
         path,
-        rotation="100 MB",
-        retention="7 days",
+        rotation="1 day",
+        retention=lambda _: _delete_outdated_logs(folder),
         level="DEBUG",
         format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | {name}:{function}:{line} - {message}",
         diagnose=False,  # it would write the values of variables
     )
+    return path
+
+
+def _delete_outdated_logs(folder: Path) -> None:
+    now = time.time()
+    for log in folder.glob("server_*.log"):
+        # Another server that starts now can be faster
+        with contextlib.suppress(FileNotFoundError):
+            entry = log.lstat()  # of the entry itself: a link or a folder stays
+            if stat.S_ISREG(entry.st_mode) and is_outdated(written_at=entry.st_mtime, now=now):
+                log.unlink()
