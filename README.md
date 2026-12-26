@@ -2,7 +2,7 @@
 
 ![trunk-based: queue](.tbd/badge.svg) [![tbd-trunk](https://github.com/hironow/adk-stream-protocol/actions/workflows/tbd-trunk.yaml/badge.svg)](https://github.com/hironow/adk-stream-protocol/actions/workflows/tbd-trunk.yaml)
 
-AI SDK v6 and Google ADK integration demonstrating SSE and WebSocket streaming implementation.
+AI SDK v7 and Google ADK integration demonstrating SSE and WebSocket streaming implementation.
 
 ---
 
@@ -14,7 +14,7 @@ This project is under **active development** and contains experimental features 
 
 **✅ Stable Features**
 
-- Gemini Direct mode (AI SDK v6 only)
+- Gemini Direct mode (AI SDK v7 only)
 - ADK SSE streaming with tool calling
 - ADK BIDI Blocking Mode for tool approval (ADR-0009, ADR-0011)
 - ADK Mode History Sharing (chat history preserved across ADK SSE ↔ BIDI transitions)
@@ -54,7 +54,7 @@ BIDI mode (`run_live()`) has two significant issues:
 
 This project demonstrates the integration between:
 
-- **Frontend**: Next.js 16 with AI SDK v6 beta
+- **Frontend**: Next.js 16 with AI SDK v7
 - **Backend**: Google ADK with FastAPI
 
 ### Three Streaming Modes
@@ -63,7 +63,7 @@ This project demonstrates the integration between:
 2. **ADK SSE** - ADK backend with Server-Sent Events (stable)
 3. **ADK BIDI** ⚡ - ADK backend with WebSocket bidirectional streaming (stable for Blocking Mode, experimental for native confirmation)
 
-**Key Insight:** All three modes use the same **AI SDK v6 Data Stream Protocol** format, ensuring consistent frontend behavior regardless of backend implementation.
+**Key Insight:** All three modes use the same **AI SDK v7 Data Stream Protocol** format, ensuring consistent frontend behavior regardless of backend implementation.
 
 ---
 
@@ -71,13 +71,13 @@ This project demonstrates the integration between:
 
 ### Streaming Modes
 
-- **Gemini Direct**: Built-in AI SDK v6 streaming support
+- **Gemini Direct**: Built-in AI SDK v7 streaming support
 - **ADK SSE**: Token-by-token streaming via Server-Sent Events
 - **ADK BIDI**: Bidirectional WebSocket streaming for voice agents
 
 ### Multimodal Capabilities
 
-- **Text I/O**: Token-by-token streaming with AI SDK v6
+- **Text I/O**: Token-by-token streaming with AI SDK v7
 - **Image Input/Output**: PNG, JPEG, WebP via `data-image` custom events
 - **Audio Input**: Microphone recording (16kHz PCM) with CMD key push-to-talk
 - **Audio Output**: PCM streaming (24kHz) with WAV playback
@@ -86,11 +86,11 @@ This project demonstrates the integration between:
 
 ### Architecture Highlights
 
-- **StreamProtocolConverter**: Converts ADK events to AI SDK v6 Data Stream Protocol
+- **StreamProtocolConverter**: Converts ADK events to AI SDK v7 Data Stream Protocol
 - **SSE format over WebSocket**: Backend sends SSE format via WebSocket for BIDI mode
 - **Frontend Transparency**: Same `useChat` hook works across all three modes
-- **Custom Transport**: `WebSocketChatTransport` for AI SDK v6 WebSocket support
-- **Tool Approval Flow**: Frontend-delegated execution with AI SDK v6 approval APIs
+- **Custom Transport**: `WebSocketChatTransport` for AI SDK v7 WebSocket support
+- **Tool Approval Flow**: Frontend-delegated execution with AI SDK v7 approval APIs
 
 ---
 
@@ -100,7 +100,7 @@ This project demonstrates the integration between:
 
 - Next.js 16 (App Router)
 - React 19
-- AI SDK v6 beta (`ai`, `@ai-sdk/react`, `@ai-sdk/google`)
+- AI SDK v7 (`ai`, `@ai-sdk/react`, `@ai-sdk/google`)
 - TypeScript 5.7
 
 **Backend:**

@@ -26,7 +26,6 @@ import {
   isFileUIPart,
   isReasoningUIPart,
   isTextUIPart,
-  isToolOrDynamicToolUIPart,
   isToolUIPart,
   uiMessageChunkSchema,
 } from "ai";
@@ -89,7 +88,6 @@ export const isTextUIPartFromAISDKv6 = isTextUIPart;
 export const isFileUIPartFromAISDKv6 = isFileUIPart;
 export const isReasoningUIPartFromAISDKv6 = isReasoningUIPart;
 export const isToolUIPartFromAISDKv6 = isToolUIPart;
-export const isToolOrDynamicToolUIPartFromAISDKv6 = isToolOrDynamicToolUIPart;
 export const getToolNameFromAISDKv6 = getToolName;
 export const getToolOrDynamicToolNameFromAISDKv6 = getToolOrDynamicToolName;
 export const uiMessageChunkSchemaFromAISDKv6 = uiMessageChunkSchema;

@@ -1,5 +1,11 @@
 import { google } from "@ai-sdk/google";
-import { convertToModelMessages, streamText, tool } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  tool,
+  toUIMessageStream,
+} from "ai";
 import { z } from "zod";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
 
@@ -60,18 +66,19 @@ export async function POST(req: Request) {
     },
   });
 
-  // AI SDK v6: convertToModelMessages handles UIMessageFromAISDKv6 parts directly
-  // No manual conversion needed - it supports text, file, tool(debug only), and other part types
-  // IMPORTANT: convertToModelMessages is async in AI SDK v6 - must await
+  // convertToModelMessages handles the parts of a UI message directly.
+  // It supports text, file, tool (debug only), and other part types.
   const result = streamText({
     model: google("gemini-3-flash-preview"), // Gemini 3 Flash Preview for generateContent API
-    messages: await convertToModelMessages(messages), // AI SDK v6 handles UIMessageFromAISDKv6 parts natively
+    messages: await convertToModelMessages(messages),
     tools: {
       get_current_time: getCurrentTimeTool,
     },
-    system:
+    instructions:
       "You are a helpful AI assistant. you can use the get_current_time tool to provide the current time in various timezones.",
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
