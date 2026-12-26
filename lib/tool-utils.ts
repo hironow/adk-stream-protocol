@@ -13,31 +13,7 @@
 // Tool Name Extraction
 // ============================================================================
 
-/**
- * Extract tool name from AI SDK v6 tool part.
- * Handles both `toolName` field and `tool-{name}` type format.
- *
- * @param part - Tool part with optional type and toolName fields
- * @param fallback - Value to return if tool name cannot be extracted (default: "")
- * @returns Extracted tool name or fallback value
- *
- * @example
- * extractToolName({ type: "tool-get_location" }) // "get_location"
- * extractToolName({ toolName: "process_payment" }) // "process_payment"
- * extractToolName({}, "unknown") // "unknown"
- */
-export function extractToolName(
-  part: { type?: string; toolName?: string },
-  fallback = "",
-): string {
-  if (part.toolName) {
-    return part.toolName;
-  }
-  if (part.type?.startsWith("tool-")) {
-    return part.type.slice(5);
-  }
-  return fallback;
-}
+export { extractToolName } from "./core/tool-name";
 
 /**
  * Extract tool name from type string only.
@@ -173,6 +149,11 @@ export function isFrontendExecuteTool(toolName: string): boolean {
  */
 export function getFrontendExecuteTools(): readonly FrontendExecuteToolDefinition[] {
   return Array.from(frontendExecuteToolRegistry.values());
+}
+
+/** The names the Frontend Execute tools were registered with. */
+export function getFrontendExecuteToolNames(): string[] {
+  return Array.from(frontendExecuteToolRegistry.keys());
 }
 
 /**
