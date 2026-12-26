@@ -578,60 +578,24 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
     # Create LiveRequestQueue for bidirectional communication
     live_request_queue = LiveRequestQueue()
 
-    # Configure response modality based on model type (following ADK bidi-demo pattern)
-    # Native audio models require AUDIO modality with transcription config
-    # Half-cascade models use TEXT modality for faster performance
-
     model = bidi_agent.model
     model_name = model if isinstance(model, str) else model.model
-    if "native-audio" in model_name:
-        logger.info(
-            f"[BIDI] Detected native-audio model: {model_name}, using AUDIO modality with transcription"
-        )
-        if use_vertexai:
-            logger.info("[BIDI] Using Vertex AI with session resumption enabled")
-        else:
-            logger.info("[BIDI] Using Google AI Studio (session resumption not available)")
-        logger.info("[BIDI] Context window compression enabled - unlimited session duration")
 
-        # Context window compression enables unlimited session duration
-        # Reference: https://google.github.io/adk-docs/streaming/dev-guide/part4/#streamingmode-bidi-or-sse
-        # - Without compression: 15min (Gemini) / 10min (Vertex AI) session limit
-        # - With compression: Unlimited session duration (both platforms)
-        run_config = RunConfig(
-            streaming_mode=StreamingMode.BIDI,
-            response_modalities=[types.Modality.AUDIO],
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            session_resumption=types.SessionResumptionConfig() if use_vertexai else None,
-            context_window_compression=types.ContextWindowCompressionConfig(
-                trigger_tokens=100000,
-                sliding_window=types.SlidingWindow(target_tokens=80000),
-            ),
-        )
-    else:
-        logger.info(f"[BIDI] Using TEXT modality for model: {model_name}")
-        if use_vertexai:
-            logger.info("[BIDI] Using Vertex AI with session resumption enabled")
-        else:
-            logger.info("[BIDI] Using Google AI Studio (session resumption not available)")
-        logger.info("[BIDI] Context window compression enabled - unlimited session duration")
-
-        # Context window compression enables unlimited session duration
-        # Reference: https://google.github.io/adk-docs/streaming/dev-guide/part4/#streamingmode-bidi-or-sse
-        # - Without compression: 15min (Gemini) / 10min (Vertex AI) session limit
-        # - With compression: Unlimited session duration (both platforms)
-        run_config = RunConfig(
-            streaming_mode=StreamingMode.BIDI,
-            response_modalities=[types.Modality.TEXT],
-            input_audio_transcription=None,
-            output_audio_transcription=None,
-            session_resumption=types.SessionResumptionConfig() if use_vertexai else None,
-            context_window_compression=types.ContextWindowCompressionConfig(
-                trigger_tokens=100000,
-                sliding_window=types.SlidingWindow(target_tokens=80000),
-            ),
-        )
+    # Live models answer only with audio; the transcription gives its text.
+    # Context window compression lifts the limit of 15 minutes (Gemini) or 10 minutes (Vertex AI):
+    # https://google.github.io/adk-docs/streaming/dev-guide/part4/#streamingmode-bidi-or-sse
+    # Google AI Studio has no session resumption.
+    run_config = RunConfig(
+        streaming_mode=StreamingMode.BIDI,
+        response_modalities=[types.Modality.AUDIO],
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        session_resumption=types.SessionResumptionConfig() if use_vertexai else None,
+        context_window_compression=types.ContextWindowCompressionConfig(
+            trigger_tokens=100000,
+            sliding_window=types.SlidingWindow(target_tokens=80000),
+        ),
+    )
 
     # Tool functions (process_payment, get_location) use this to await user confirmation
     confirmation_delegate = ConfirmationDelegate()

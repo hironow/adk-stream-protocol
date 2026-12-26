@@ -8,14 +8,31 @@ from fastapi.testclient import TestClient
 
 import server
 from adk_stream_protocol.ags import BIDI_MODEL
+from fake.gemini import FakeGemini
 
 
 def test_health_names_the_model_provider() -> None:
     assert TestClient(server.app).get("/health").json()["model_provider"] == "fake"
 
 
-def test_live_mode_asks_for_audio_and_sends_the_answer_of_the_fake(
-    monkeypatch: pytest.MonkeyPatch,
+def ask_live(text: str) -> list[dict[str, Any]]:
+    """The events of one answer, up to the marker that ends the stream of the browser."""
+    message = {"id": "1", "role": "user", "parts": [{"type": "text", "text": text}]}
+    events = []
+    with TestClient(server.app).websocket_connect("/live") as websocket:
+        websocket.send_json({"type": "message", "messages": [message]})
+        while (event := websocket.receive_text().removeprefix("data: ").strip()) != "[DONE]":
+            events.append(json.loads(event))
+    return events
+
+
+def spoken(events: list[dict[str, Any]]) -> str:
+    return "".join(event["delta"] for event in events if event["type"] == "text-delta")
+
+
+@pytest.mark.parametrize("model", [BIDI_MODEL, "gemini-live-1"])
+def test_live_mode_asks_every_model_for_audio_with_its_text(
+    monkeypatch: pytest.MonkeyPatch, model: str
 ) -> None:
     # given
     run_configs = []
@@ -26,16 +43,15 @@ def test_live_mode_asks_for_audio_and_sends_the_answer_of_the_fake(
         return run_live(**arguments)
 
     monkeypatch.setattr(server.bidi_agent_runner, "run_live", recorded_run_live)
-    message = {"id": "1", "role": "user", "parts": [{"type": "text", "text": "こんにちは"}]}
+    monkeypatch.setattr(server.bidi_agent, "model", FakeGemini(model=model))
 
     # when
-    events = []
-    with TestClient(server.app).websocket_connect("/live") as websocket:
-        websocket.send_json({"type": "message", "messages": [message]})
-        while (event := websocket.receive_text().removeprefix("data: ").strip()) != "[DONE]":
-            events.append(json.loads(event))
+    events = ask_live("こんにちは")
 
     # then
-    assert "".join(event.get("delta", "") for event in events) == "偽モデルの応答です。"
-    assert events[-1]["messageMetadata"]["modelVersion"] == BIDI_MODEL
-    assert [config.response_modalities for config in run_configs] == [["AUDIO"]]
+    assert spoken(events) == "偽モデルの応答です。"
+    assert events[-1]["messageMetadata"]["modelVersion"] == model
+    (config,) = run_configs
+    assert config.response_modalities == ["AUDIO"]
+    assert config.input_audio_transcription is not None
+    assert config.output_audio_transcription is not None
