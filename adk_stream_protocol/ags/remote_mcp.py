@@ -3,8 +3,11 @@
 import re
 from urllib.parse import urlsplit
 
+from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
+from google.genai import types
 
 
 # No tool of this app has a name that starts like this
@@ -32,6 +35,16 @@ def bearer_headers(url: str, token: str | None) -> dict[str, str] | None:
     return {"Authorization": f"Bearer {token}"}
 
 
+class _BlockingMcpToolset(McpToolset):
+    """Remote tools whose results a live model waits for, as for the tools of this app."""
+
+    async def get_tools(self, readonly_context: ReadonlyContext | None = None) -> list[BaseTool]:
+        tools = await super().get_tools(readonly_context)
+        for tool in tools:
+            tool.behavior = types.Behavior.BLOCKING
+        return tools
+
+
 def remote_mcp_tools(url: str | None, token: str | None = None) -> list[McpToolset]:
     """
     Offer the tools of the MCP server at `url`, or none without a URL.
@@ -44,7 +57,7 @@ def remote_mcp_tools(url: str | None, token: str | None = None) -> list[McpTools
     if not url:
         return []
     return [
-        McpToolset(
+        _BlockingMcpToolset(
             connection_params=StreamableHTTPConnectionParams(
                 url=url, headers=bearer_headers(url, token)
             ),

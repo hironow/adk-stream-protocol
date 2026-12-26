@@ -30,7 +30,13 @@ try:
 
     from .ollama_llm import OllamaLlm
     from .remote_mcp import remote_mcp_tools
-    from .tools import change_bgm, get_location, get_weather, process_payment
+    from .tools import (
+        ask_about_remote_tool,
+        change_bgm,
+        get_location,
+        get_weather,
+        process_payment,
+    )
 except ImportError:
     # adk web finds only the files in ags/; fake/ is at the root of the repository
     sys.path.append(str(Path(__file__).parents[2]))
@@ -39,6 +45,7 @@ except ImportError:
 
     from fake.gemini import FakeGemini
     from tools import (  # type: ignore[no-redef,attr-defined]
+        ask_about_remote_tool,
         change_bgm,
         get_location,
         get_weather,
@@ -97,7 +104,6 @@ SSE_TOOLS = [
     FunctionTool(
         get_location, require_confirmation=True
     ),  # User location retrieval with ADK native confirmation
-    # Not in BIDI_TOOLS: ADK cannot ask for the approval of these calls in live mode
     *remote_mcp_tools(os.getenv("MCP_SERVER_URL"), os.getenv("MCP_SERVER_TOKEN")),
 ]
 
@@ -117,7 +123,8 @@ def live_tool(function: Callable[..., Any]) -> FunctionTool:
 
 
 BIDI_TOOLS = [
-    live_tool(function) for function in (get_weather, process_payment, change_bgm, get_location)
+    *[live_tool(tool) for tool in (get_weather, process_payment, change_bgm, get_location)],
+    *remote_mcp_tools(os.getenv("MCP_SERVER_URL"), os.getenv("MCP_SERVER_TOKEN")),
 ]
 
 # ========= Define Agents ==========
@@ -180,6 +187,7 @@ bidi_agent = Agent(
     description=AGENT_DESCRIPTION,
     instruction=AGENT_INSTRUCTION,
     tools=BIDI_TOOLS,  # type: ignore[arg-type]
+    before_tool_callback=ask_about_remote_tool,
     generate_content_config=types.GenerateContentConfig(
         http_options=types.HttpOptions(
             timeout=300_000,  # 5 minutes (300 seconds) - maximum allowed by Google API

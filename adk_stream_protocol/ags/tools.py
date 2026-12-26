@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import Any, assert_never
 
 import aiohttp
+from google.adk.tools.base_tool import BaseTool
+from google.adk.tools.tool_confirmation import ToolConfirmation
 from google.adk.tools.tool_context import ToolContext
 from loguru import logger
 
@@ -28,8 +30,10 @@ from loguru import logger
 # (package mode vs standalone mode for adk web)
 try:
     from ._internal import Error, Ok, get_delegate
+    from .remote_mcp import REMOTE_TOOL_PREFIX
 except ImportError:
     from _internal import Error, Ok, get_delegate  # type: ignore[import-not-found, no-redef]
+    from remote_mcp import REMOTE_TOOL_PREFIX  # type: ignore[import-not-found, no-redef]
 
 
 # ========== Weather Tool Configuration ==========
@@ -226,6 +230,36 @@ def _withdraw_approval_request(tool_context: ToolContext) -> None:
     for confirmation_id, tool_call_id in list(mapping.items()):
         if tool_call_id == tool_context.function_call_id:
             del mapping[confirmation_id]
+
+
+async def ask_about_remote_tool(
+    tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
+) -> dict[str, Any] | None:
+    """
+    Wait for the user's approval of a remote tool in live mode, where ADK cannot ask for it.
+
+    A callback that ADK runs before each tool. It only notes the verdict: ADK itself runs no
+    remote tool without a confirmation, also when nobody could be asked. The browser shows a
+    request for each call with such a name, so this waits for each of them too, even when the
+    server no longer has the tool.
+
+    Returns:
+        The result of a call that nobody answered, or None to let ADK go on
+    """
+    approval_queue = tool_context.session.state.get("approval_queue")
+    if not tool.name.startswith(REMOTE_TOOL_PREFIX) or not approval_queue:
+        return None
+    tool_call_id = tool_context.function_call_id
+    approval_queue.request_approval(tool_call_id, tool.name, args)
+    try:
+        verdict = await approval_queue.wait_for_approval(
+            tool_call_id, timeout=APPROVAL_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        _withdraw_approval_request(tool_context)
+        return {"error": "Approval request timed out"}
+    tool_context.tool_confirmation = ToolConfirmation(confirmed=verdict["approved"])
+    return None
 
 
 async def process_payment(
