@@ -228,8 +228,7 @@ bun test:lib
 **Playwright E2E Tests:**
 
 ```bash
-just test-e2e-clean  # Recommended: clean server restart
-just test-e2e-ui     # Interactive UI mode
+just test-browser  # Starts its own servers with the fake models, no cost
 ```
 
 **Code Quality:**

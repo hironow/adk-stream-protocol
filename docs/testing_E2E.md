@@ -31,7 +31,7 @@ bunx vitest run lib/tests/e2e/chat-flow.e2e.test.ts
 **Full E2E (Playwright)** - UI固有テストのみ (13ファイル):
 
 ```bash
-# UI固有テスト実行（要サーバー）
+# UI固有テスト実行（偽モデルのサーバーを自分で起動する。無料）
 just test-browser
 
 # スナップショット更新
@@ -43,8 +43,8 @@ bunx playwright test scenarios/ --ui
 
 ### Prerequisites
 
-1. **Backend server running**: `just dev` (starts at `localhost:8000`)
-2. **Frontend server running**: `bun dev` (starts at `localhost:3000`)
+1. **Browser installed**: `just install-browsers`
+2. **Ports 3000 and 8000 free**: Playwright starts its own servers with the fake models. It never uses servers that run already, because the real Gemini can be behind them
 3. **Fixtures up-to-date**: Run tests to generate latest fixtures
 
 ---
@@ -82,7 +82,7 @@ bunx playwright test scenarios/ --ui
 
 | Layer | Tool | Environment | Scope | Mock Strategy |
 |-------|------|-------------|-------|---------------|
-| **Playwright E2E** | Playwright | Real browser | UI rendering | Real backend |
+| **Playwright E2E** | Playwright | Real browser | UI rendering | Real backend, fake models |
 | **Frontend E2E** | Vitest | jsdom | Protocol/Logic | Backend API (MSW) |
 | **Backend E2E** | pytest | Python | Backend API | LLM (Chunk Player) |
 

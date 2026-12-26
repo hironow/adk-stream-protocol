@@ -1,9 +1,23 @@
 import { defineConfig, devices } from "@playwright/test";
-import { config as loadEnv } from "dotenv";
 
-// Load .env.local for webServer environment variables
-// This ensures CHUNK_LOGGER_ENABLED and other env vars are available to backend server
-loadEnv({ path: ".env.local" });
+// The tests and their servers use these settings, whatever .env.local says: a variable that is
+// set already, even an empty one, wins over it. So no test calls a paid or a real service.
+Object.assign(process.env, {
+  ADK_MODEL_PROVIDER: "fake",
+  GOOGLE_API_KEY: "",
+  GOOGLE_GENERATIVE_AI_API_KEY: "",
+  MCP_SERVER_URL: "",
+  OPENWEATHERMAP_API_KEY: "",
+  ADK_SESSION_DB_PATH: "test-results/sessions.db", // Playwright empties this folder for each run
+  API_KEY: "dev-key-12345",
+  NEXT_PUBLIC_API_KEY: "dev-key-12345",
+  NEXT_PUBLIC_ADK_BACKEND_URL: "http://localhost:8000",
+  SERVER_URL: "http://localhost:8000",
+  CHUNK_LOGGER_ENABLED: "true",
+  CHUNK_LOGGER_SESSION_ID: "e2e",
+  NEXT_PUBLIC_CHUNK_LOGGER_ENABLED: "true",
+  NEXT_PUBLIC_CHUNK_LOGGER_SESSION_ID: "e2e",
+});
 
 /**
  * Playwright configuration for E2E tests
@@ -122,29 +136,25 @@ export default defineConfig({
     // },
   ],
 
-  // Run local dev servers (both frontend and backend) before starting tests
+  // The tests start their own servers. They never use one that runs already: it can have the
+  // real Gemini behind it.
   webServer: [
     {
-      command: "uv run uvicorn server:app --host 0.0.0.0 --port 8000",
+      command:
+        "mkdir -p test-results && uv run --frozen uvicorn server:app --host 0.0.0.0 --port 8000",
       port: 8000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 120000, // 2 minutes to start server
       stdout: "pipe",
       stderr: "pipe",
-      // Pass environment variables from .env.local to backend server
-      // biome-ignore lint/suspicious/noExplicitAny: Playwright webServer.env expects Record<string, string | undefined>, process.env has compatible but technically different type signature
-      env: process.env as any,
     },
     {
       command: "bun run dev",
       port: 3000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       timeout: 120000, // 2 minutes to start server
       stdout: "pipe",
       stderr: "pipe",
-      // Pass environment variables from .env.local to frontend server
-      // biome-ignore lint/suspicious/noExplicitAny: Playwright webServer.env expects Record<string, string | undefined>, process.env has compatible but technically different type signature
-      env: process.env as any,
     },
   ],
 

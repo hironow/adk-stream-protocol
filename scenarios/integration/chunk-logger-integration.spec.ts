@@ -261,30 +261,17 @@ test.describe
       // When: User requests payment to multiple recipients
       await sendTextMessage(
         page,
-        "花子さんと太郎さんにそれぞれ100ドル送金してください",
+        "花子さんに100ドル、太郎さんに100ドル送金してください",
       );
 
-      // Then: Approval UI appears (may show first one or combined)
-      // Note: Multiple payment requests may show multiple Deny buttons
-      await expect(
-        page.getByRole("button", { name: "Deny" }).first(),
-      ).toBeVisible({
-        timeout: 30000,
-      });
-
-      // When: User denies all payments (click all Deny buttons)
-      // The AI creates one confirmation request per recipient, so we need to deny all
-      // Note: After clicking each button, it disappears, so we always click .first()
+      // Then: The page asks for each payment
       const denyButtons = page.getByRole("button", { name: "Deny" });
-      const buttonCount = await denyButtons.count();
-      console.log(`[Test] Found ${buttonCount} Deny buttons to click`);
+      await expect(denyButtons).toHaveCount(2, { timeout: 30000 });
 
-      // Click all Deny buttons (always click first since buttons disappear after clicking)
-      for (let i = 0; i < buttonCount; i++) {
-        await denyButtons.first().click();
-        // Small delay between clicks to let UI update
-        await page.waitForTimeout(500);
-      }
+      // When: User denies both payments
+      await denyButtons.first().click();
+      await expect(denyButtons).toHaveCount(1);
+      await denyButtons.first().click();
 
       // Then: Wait for completion (AI will respond after all denials are processed)
       await waitForAssistantResponse(page, { timeout: 45000 });
@@ -305,6 +292,18 @@ test.describe
       console.log(`  Consistent: ${analysis.isConsistent ? "✅" : "❌"}`);
       console.log(`  Tool calls: ${analysis.toolCalls.length}`);
 
+      for (const recipient of ["花子", "太郎"]) {
+        await expect(
+          page.locator("pre", { hasText: `"recipient": "${recipient}"` }),
+        ).toHaveCount(1);
+      }
+      await expect(
+        page.getByText("This tool call is rejected.", { exact: true }),
+      ).toHaveCount(2);
+      const paymentCalls = analysis.toolCalls.filter(
+        (tc) => tc.toolName === "process_payment",
+      );
+      expect(paymentCalls).toHaveLength(2);
       expect(analysis.isConsistent).toBe(true);
       expect(analysis.errors).toHaveLength(0);
     });
@@ -554,7 +553,7 @@ test.describe
       // Given: Backend is ready with chunk logger enabled
 
       // When: User requests location
-      await sendTextMessage(page, "私の位置を教えて");
+      await sendTextMessage(page, "私の現在地を教えて");
 
       // Then: Approval UI appears
       await expect(

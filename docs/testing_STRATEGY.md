@@ -28,7 +28,7 @@ just test-ts         # 全vitest
 just test-ts-e2e     # E2Eのみ
 
 # ブラウザテスト (Playwright) - UI固有テストのみ
-just test-browser         # 実行（要サーバー）
+just test-browser         # 実行（偽モデルのサーバーを自分で起動する。無料）
 just test-browser-update  # スナップショット更新
 ```
 

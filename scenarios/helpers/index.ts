@@ -72,18 +72,15 @@ export async function selectBackendMode(page: Page, mode: BackendMode) {
  * Send a text message
  */
 export async function sendTextMessage(page: Page, text: string) {
+  const userMessages = page.getByTestId("message-user");
+  const messagesBefore = await userMessages.count();
   const input = page.getByPlaceholder("Type your message...");
   await input.fill(text);
   await page.getByRole("button", { name: "Send" }).click();
 
-  // Wait for the user message to appear on screen
+  // Wait for the new user message to appear on screen
   // This ensures the Chat component is properly mounted and functional
-  // Use message-sender selector since data-testid="message-text" doesn't reliably exist in DOM
-  await page
-    .locator('main [data-testid="message-sender"]')
-    .filter({ hasText: "You" })
-    .first()
-    .waitFor({ state: "visible", timeout: 5000 });
+  await expect(userMessages).toHaveCount(messagesBefore + 1, { timeout: 5000 });
 }
 
 /**
@@ -112,39 +109,30 @@ export async function sendImageMessage(
 }
 
 /**
- * Wait for assistant response to complete
- * Uses data-testid for i18n compatibility
+ * Wait until the answer to the last message, or to the last approval, has a text and is complete.
+ * An answer that ended with an error fails.
+ * It does not matter how fast the answer comes: this looks at the state of the page only.
  */
 export async function waitForAssistantResponse(
   page: Page,
   options?: { timeout?: number },
 ) {
   const timeout = options?.timeout ?? 120000; // Default 2 minutes
+  const lastMessage = page.getByTestId(/^message-(user|assistant)$/).last();
 
-  // Count assistant messages before sending (look for elements with "Assistant" text)
-  const assistantMessages = page
-    .locator('main [data-testid="message-sender"]')
-    .filter({ hasText: "Assistant" });
-  const messagesBefore = await assistantMessages.count();
-
-  // Try to wait for thinking indicator to appear, but don't fail if it's too fast
-  const thinkingIndicator = page.getByTestId("thinking-indicator");
-
-  try {
-    // Short timeout since response might be instant
-    await expect(thinkingIndicator).toBeVisible({ timeout: 2000 });
-
-    // If it appeared, wait for it to disappear (response complete)
-    await expect(thinkingIndicator).not.toBeVisible({
-      timeout,
-    });
-  } catch {
-    // the indicator didn't appear (response was instant)
-    // Wait for a new assistant message to appear instead
-    await expect(assistantMessages).toHaveCount(messagesBefore + 1, {
-      timeout,
-    });
-  }
+  await expect(lastMessage).toHaveAttribute(
+    "data-testid",
+    "message-assistant",
+    { timeout },
+  );
+  await expect(lastMessage.getByTestId("message-text").last()).toBeVisible({
+    timeout,
+  });
+  // The page disables the input while an answer is running
+  await expect(page.getByPlaceholder("Type your message...")).toBeEnabled({
+    timeout,
+  });
+  await expect(page.getByTestId(/^(generic|rate-limit)-error$/)).toHaveCount(0);
 }
 
 /**
