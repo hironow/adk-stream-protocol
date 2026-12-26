@@ -66,9 +66,8 @@ describe("BIDI Mode with useChat - E2E Tests", () => {
         initialMessages: [] as UIMessageFromAISDKv6[],
       };
 
-      const { result } = renderHook(() =>
-        useChat(buildUseChatOptions(config).useChatOptions),
-      );
+      const { useChatOptions } = buildUseChatOptions(config);
+      const { result } = renderHook(() => useChat(useChatOptions));
 
       // When: User submits a message that triggers confirmation
       await act(async () => {

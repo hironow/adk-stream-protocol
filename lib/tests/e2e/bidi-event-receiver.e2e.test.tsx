@@ -381,6 +381,7 @@ describe("BIDI EventReceiver - E2E Tests", () => {
         { timeout: 3000 },
       );
 
+      await waitFor(() => expect(result.current.status).toBe("ready"));
       await waitFor(() => {
         result.current.sendMessage({ text: "Second" });
       });
@@ -392,6 +393,7 @@ describe("BIDI EventReceiver - E2E Tests", () => {
         { timeout: 3000 },
       );
 
+      await waitFor(() => expect(result.current.status).toBe("ready"));
       await waitFor(() => {
         result.current.sendMessage({ text: "Third" });
       });
