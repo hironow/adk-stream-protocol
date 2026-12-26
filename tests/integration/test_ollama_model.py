@@ -7,6 +7,7 @@ script and keeps the requests, so no model has to run.
 
 import asyncio
 import base64
+import json
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
 
@@ -35,6 +36,10 @@ def answer(done_reason: str = "stop", **message: Any) -> dict[str, Any]:
         "prompt_eval_count": 169,
         "eval_count": 15,
     }
+
+
+def tool_call(name: str, **arguments: Any) -> dict[str, Any]:
+    return {"id": f"call_{name}", "function": {"index": 0, "name": name, "arguments": arguments}}
 
 
 class FakeOllama:
@@ -195,3 +200,82 @@ async def test_file_that_ollama_cannot_take_is_refused(ollama: FakeOllama) -> No
         )
 
     assert ollama.requests == []
+
+
+async def test_request_describes_the_tools(ollama: FakeOllama) -> None:
+    ollama.answers = [answer(content="Hi")]
+
+    await chat(ollama.llm(), text("Hello"))
+
+    tools = {tool["function"]["name"]: tool for tool in ollama.requests[0]["tools"]}
+    assert set(tools) == {"get_weather", "process_payment", "change_bgm", "get_location"}
+    assert {tool["type"] for tool in tools.values()} == {"function"}
+    payment = tools["process_payment"]["function"]
+    assert "Process a payment" in payment["description"]
+    assert payment["parameters"]["type"] == "object"
+    assert payment["parameters"]["required"] == ["amount", "recipient"]
+    assert payment["parameters"]["properties"]["amount"]["type"] == "number"
+    assert tools["get_location"]["function"]["parameters"] == {"type": "object", "properties": {}}
+
+
+async def test_tool_calls_run_and_their_results_go_back_in_order(ollama: FakeOllama) -> None:
+    ollama.answers = [
+        answer(
+            thinking="Two tools.",
+            tool_calls=[tool_call("change_bgm", track=1), tool_call("change_bgm", track=2)],
+        ),
+        answer(content="Done."),
+        answer(content="You are welcome."),
+    ]
+
+    await chat(ollama.llm(), text("Tracks 1 and 2"), text("Thanks"))
+
+    _, user, assistant, first, second = ollama.requests[1]["messages"]
+    assert user == {"role": "user", "content": "Tracks 1 and 2"}
+    assert assistant == {
+        "role": "assistant",
+        "content": "",
+        "thinking": "Two tools.",
+        "tool_calls": [
+            {"function": {"name": "change_bgm", "arguments": {"track": 1}}},
+            {"function": {"name": "change_bgm", "arguments": {"track": 2}}},
+        ],
+    }
+    assert [(result["role"], result["tool_name"]) for result in (first, second)] == [
+        ("tool", "change_bgm")
+    ] * 2
+    assert [json.loads(result["content"])["track"] for result in (first, second)] == [1, 2]
+    assert ollama.requests[2]["messages"][-2:] == [
+        {"role": "assistant", "content": "Done."},
+        {"role": "user", "content": "Thanks"},
+    ]
+
+
+async def test_payment_waits_for_the_approval_and_reports_its_result_once(
+    ollama: FakeOllama,
+) -> None:
+    # given
+    ollama.answers = [
+        answer(tool_calls=[tool_call("process_payment", amount=100, recipient="Alice")]),
+        answer(content="Sent."),
+    ]
+    send = await open_chat(ollama.llm())
+
+    # when
+    events = await send(text("Send $100 to Alice"))
+
+    # then
+    payment, confirmation = [call for event in events for call in event.get_function_calls()]
+    assert (payment.name, confirmation.name) == ("process_payment", "adk_request_confirmation")
+    assert len(ollama.requests) == 1
+
+    # when
+    approval = types.FunctionResponse(
+        id=confirmation.id, name=confirmation.name, response={"confirmed": True}
+    )
+    await send([types.Part(function_response=approval)])
+
+    # then
+    (result,) = [message for message in ollama.requests[1]["messages"] if message["role"] == "tool"]
+    assert result["tool_name"] == "process_payment"
+    assert json.loads(result["content"])["success"] is True

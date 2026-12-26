@@ -166,6 +166,13 @@ ADK_BACKEND_URL=http://localhost:8000
 NEXT_PUBLIC_ADK_BACKEND_URL=http://localhost:8000
 ```
 
+**For ADK SSE with a model on an Ollama server instead of Gemini** (it must support tools):
+
+```env
+OLLAMA_MODEL=gemma4:12b
+OLLAMA_API_BASE=http://localhost:11434
+```
+
 ### Running
 
 **Gemini Direct (frontend only):**

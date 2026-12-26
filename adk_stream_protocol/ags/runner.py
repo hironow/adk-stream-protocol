@@ -11,6 +11,7 @@ import os
 
 from google.adk.agents import Agent
 from google.adk.apps import App, ResumabilityConfig
+from google.adk.models import BaseLlm
 from google.adk.runners import InMemoryRunner, Runner
 from google.adk.sessions.sqlite_session_service import SqliteSessionService
 from google.adk.tools.function_tool import FunctionTool
@@ -21,8 +22,11 @@ from loguru import logger
 # Import tools with dual-mode compatibility
 # (package mode vs standalone mode for adk web)
 try:
+    from .ollama_llm import OllamaLlm
     from .tools import change_bgm, get_location, get_weather, process_payment
 except ImportError:
+    from ollama_llm import OllamaLlm  # type: ignore[no-redef,import-not-found]
+
     from tools import (  # type: ignore[no-redef,attr-defined]
         change_bgm,
         get_location,
@@ -146,10 +150,19 @@ BIDI_TOOLS = [
 # ========= Define Agents ==========
 # https://ai.google.dev/gemini-api/docs/models
 
+
+def choose_sse_model(ollama_model: str | None, ollama_api_base: str | None) -> str | BaseLlm:
+    """The named model on an Ollama server, or Gemini when no Ollama model is named."""
+    if not ollama_model:
+        return SSE_MODEL
+    return OllamaLlm(model=ollama_model, api_base=ollama_api_base or "http://localhost:11434")
+
+
 # SSE Agent: Uses stable model for generateContent API (SSE streaming)
+# BIDI mode needs the Live API, so it always uses Gemini
 sse_agent = Agent(
     name="adk_assistant_agent_sse",
-    model=SSE_MODEL,
+    model=choose_sse_model(os.getenv("OLLAMA_MODEL"), os.getenv("OLLAMA_API_BASE")),
     description=AGENT_DESCRIPTION,
     instruction=AGENT_INSTRUCTION,
     tools=SSE_TOOLS,  # type: ignore[arg-type]

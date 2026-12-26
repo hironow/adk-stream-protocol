@@ -4,11 +4,15 @@ Unit tests for adk_ag_runner module.
 Tests agent configuration, tool setup, and confirmation tool extraction.
 """
 
+import os
+
+import pytest
 from google.adk.agents import Agent
 from google.adk.tools.function_tool import FunctionTool
 from google.adk.tools.long_running_tool import LongRunningFunctionTool
 
 from adk_stream_protocol.ags import runner as adk_ag_runner
+from adk_stream_protocol.ags.ollama_llm import OllamaLlm
 
 
 # ============================================================
@@ -17,18 +21,44 @@ from adk_stream_protocol.ags import runner as adk_ag_runner
 
 
 def test_sse_agent_exists_and_has_correct_model() -> None:
-    """SSE agent should be configured with SSE_MODEL."""
+    """The environment decides between Gemini and a model on an Ollama server."""
+    # given
+    expected_model = adk_ag_runner.choose_sse_model(
+        os.getenv("OLLAMA_MODEL"), os.getenv("OLLAMA_API_BASE")
+    )
+
     # when/then
     assert adk_ag_runner.sse_agent is not None
     assert isinstance(adk_ag_runner.sse_agent, Agent)
-    assert adk_ag_runner.sse_agent.model == adk_ag_runner.SSE_MODEL
+    assert adk_ag_runner.sse_agent.model == expected_model
+
+
+@pytest.mark.parametrize("ollama_model", [None, ""])
+def test_sse_agent_uses_gemini_unless_an_ollama_model_is_named(ollama_model: str | None) -> None:
+    model = adk_ag_runner.choose_sse_model(ollama_model, "http://gpu:11434")
+
+    assert model == adk_ag_runner.SSE_MODEL
+
+
+@pytest.mark.parametrize(
+    "api_base,expected_api_base",
+    [
+        ("http://gpu:11434", "http://gpu:11434"),
+        (None, "http://localhost:11434"),
+        ("", "http://localhost:11434"),
+    ],
+)
+def test_sse_agent_can_use_a_model_on_an_ollama_server(
+    api_base: str | None, expected_api_base: str
+) -> None:
+    model = adk_ag_runner.choose_sse_model("gemma4:12b", api_base)
+
+    assert model == OllamaLlm(model="gemma4:12b", api_base=expected_api_base)
 
 
 def test_bidi_agent_exists_and_has_correct_model() -> None:
     """BIDI agent should be configured with BIDI_MODEL (not converted)."""
     # given
-    import os
-
     expected_model = os.getenv("ADK_BIDI_MODEL", adk_ag_runner.BIDI_MODEL)
 
     # when/then
