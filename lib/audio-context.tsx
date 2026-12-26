@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { decideBgmVolumes } from "@/lib/core/bgm-volume";
 
 export interface PCMChunk {
   content: string; // base64-encoded PCM data
@@ -113,6 +114,18 @@ export function AudioProvider({ children }: AudioProviderProps) {
   const currentBgmTrackRef = useRef(0); // Track current BGM for visibility handler
   const isPlayingRef = useRef(false); // Track playing state for visibility handler
 
+  /** Moves both tracks to the volume they should have now. A small time constant is a quick fade. */
+  const fadeBgm = useCallback((timeConstant: number) => {
+    const now = audioContextRef.current?.currentTime ?? 0;
+    const [volume1, volume2] = decideBgmVolumes({
+      chosen: currentBgmTrackRef.current,
+      speaking: isPlayingRef.current,
+      hidden: document.hidden,
+    });
+    bgmGain1Ref.current?.gain.setTargetAtTime(volume1, now, timeConstant);
+    bgmGain2Ref.current?.gain.setTargetAtTime(volume2, now, timeConstant);
+  }, []);
+
   // Initialize AudioWorklet on mount
   useEffect(() => {
     let mounted = true;
@@ -142,49 +155,14 @@ export function AudioProvider({ children }: AudioProviderProps) {
             if (mounted) {
               setIsPlaying(true);
               isPlayingRef.current = true;
-
-              // Duck BGM: Fade volume down smoothly (current → 0.1 over 0.5s)
-              // Duck whichever track is currently playing
-              const now = audioContext.currentTime;
-              if (bgmGain1Ref.current && bgmGain1Ref.current.gain.value > 0) {
-                const currentGain = bgmGain1Ref.current.gain.value;
-                bgmGain1Ref.current.gain.setTargetAtTime(
-                  Math.min(currentGain, 0.1),
-                  now,
-                  0.15,
-                );
-              }
-              if (bgmGain2Ref.current && bgmGain2Ref.current.gain.value > 0) {
-                const currentGain = bgmGain2Ref.current.gain.value;
-                bgmGain2Ref.current.gain.setTargetAtTime(
-                  Math.min(currentGain, 0.1),
-                  now,
-                  0.15,
-                );
-              }
+              fadeBgm(0.15);
             }
           } else if (event.data.type === "playback-finished") {
             // console.log("[AudioContext] Playback finished - restoring BGM");
             if (mounted) {
               setIsPlaying(false);
               isPlayingRef.current = false;
-
-              // Restore BGM: Fade volume back up smoothly
-              // Restore to 0.3 or maintain current crossfade state
-              const now = audioContext.currentTime;
-              if (bgmGain1Ref.current) {
-                const currentGain = bgmGain1Ref.current.gain.value;
-                // Only restore if this track was ducked (gain < 0.3)
-                if (currentGain > 0 && currentGain < 0.3) {
-                  bgmGain1Ref.current.gain.setTargetAtTime(0.3, now, 0.3);
-                }
-              }
-              if (bgmGain2Ref.current) {
-                const currentGain = bgmGain2Ref.current.gain.value;
-                if (currentGain > 0 && currentGain < 0.3) {
-                  bgmGain2Ref.current.gain.setTargetAtTime(0.3, now, 0.3);
-                }
-              }
+              fadeBgm(0.3);
             }
           }
         };
@@ -273,40 +251,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
 
     // Add visibility change handler for BGM
     const handleVisibilityChange = () => {
-      const bgmGain1 = bgmGain1Ref.current;
-      const bgmGain2 = bgmGain2Ref.current;
-      const audioContext = audioContextRef.current;
-
-      if (!audioContext) return;
-
-      if (document.hidden) {
-        // Tab is inactive - fade out BGM
-        // console.log("[AudioContext] Tab inactive - pausing BGM");
-        const now = audioContext.currentTime;
-
-        if (bgmGain1 && bgmGain1.gain.value > 0) {
-          bgmGain1.gain.setTargetAtTime(0, now, 0.1); // Fade out quickly
-        }
-        if (bgmGain2 && bgmGain2.gain.value > 0) {
-          bgmGain2.gain.setTargetAtTime(0, now, 0.1); // Fade out quickly
-        }
-      } else {
-        // Tab is active - restore BGM (unless ducked)
-        // console.log("[AudioContext] Tab active - resuming BGM");
-        const now = audioContext.currentTime;
-
-        // Check if BGM is currently ducked (audio is playing)
-        const isDucked = isPlayingRef.current;
-        const targetVolume = isDucked ? 0.1 : 0.3; // 10% if ducked, 30% normal
-
-        // Restore the currently active track (use ref to get current value)
-        const currentTrack = currentBgmTrackRef.current || 0;
-        if (currentTrack === 0 && bgmGain1) {
-          bgmGain1.gain.setTargetAtTime(targetVolume, now, 0.3);
-        } else if (currentTrack === 1 && bgmGain2) {
-          bgmGain2.gain.setTargetAtTime(targetVolume, now, 0.3);
-        }
-      }
+      fadeBgm(document.hidden ? 0.1 : 0.3);
     };
 
     // Add event listener
@@ -343,7 +288,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
         audioContextRef.current = null;
       }
     };
-  }, []);
+  }, [fadeBgm]);
 
   // Voice channel methods
   const sendChunk = useCallback((chunk: PCMChunk) => {
@@ -398,7 +343,8 @@ export function AudioProvider({ children }: AudioProviderProps) {
     if (audioWorkletNodeRef.current) {
       audioWorkletNodeRef.current.port.postMessage({ command: "reset" });
     }
-  }, []); // Empty deps - uses only refs and setState
+    fadeBgm(0.3); // After a reset, the AudioWorklet does not say that the voice is over
+  }, [fadeBgm]);
 
   const handleAudioComplete = useCallback((metadata: AudioMetadata) => {
     setLastCompletion(metadata);
@@ -432,47 +378,11 @@ export function AudioProvider({ children }: AudioProviderProps) {
       return;
     }
 
-    const now = audioContext.currentTime;
-    const fadeDuration = 0.6; // Time constant for exponential fade (~2 seconds total)
-
-    if (currentBgmTrack === 0) {
-      // Switch from Track 1 to Track 2
-      // console.log(
-      //   "[AudioContext] Switching BGM: Track 1 → Track 2 (crossfade)",
-      // );
-
-      // Fade out Track 1
-      bgmGain1Ref.current.gain.setTargetAtTime(0, now, fadeDuration);
-
-      // Fade in Track 2
-      bgmGain2Ref.current.gain.setTargetAtTime(
-        isPlaying ? 0.1 : 0.3, // Respect ducking state
-        now,
-        fadeDuration,
-      );
-
-      setCurrentBgmTrack(1);
-      currentBgmTrackRef.current = 1;
-    } else {
-      // Switch from Track 2 to Track 1
-      // console.log(
-      //   "[AudioContext] Switching BGM: Track 2 → Track 1 (crossfade)",
-      // );
-
-      // Fade out Track 2
-      bgmGain2Ref.current.gain.setTargetAtTime(0, now, fadeDuration);
-
-      // Fade in Track 1
-      bgmGain1Ref.current.gain.setTargetAtTime(
-        isPlaying ? 0.1 : 0.3, // Respect ducking state
-        now,
-        fadeDuration,
-      );
-
-      setCurrentBgmTrack(0);
-      currentBgmTrackRef.current = 0;
-    }
-  }, [currentBgmTrack, isPlaying]); // Depends on currentBgmTrack and isPlaying state
+    const nextTrack = currentBgmTrack === 0 ? 1 : 0;
+    setCurrentBgmTrack(nextTrack);
+    currentBgmTrackRef.current = nextTrack;
+    fadeBgm(0.6);
+  }, [currentBgmTrack, fadeBgm]);
 
   const value: AudioContextValue = useMemo(
     () => ({

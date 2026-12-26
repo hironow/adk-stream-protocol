@@ -7,7 +7,7 @@
  * @vitest-environment jsdom
  */
 
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import {
   afterAll,
@@ -578,6 +578,41 @@ describe("AudioProvider", () => {
       // Verify setTargetAtTime was called for crossfade
       expect(mockGain1.gain.setTargetAtTime).toHaveBeenCalled();
       expect(mockGain2.gain.setTargetAtTime).toHaveBeenCalled();
+    });
+
+    it("plays only the chosen track during and after a voice answer that follows the switch", async () => {
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <AudioProvider>{children}</AudioProvider>
+        ),
+      });
+      await waitFor(() => {
+        expect(result.current.isReady).toBe(true);
+      });
+      const audioContext = (global.AudioContext as any).mock.results[0].value;
+      const volumes = () =>
+        audioContext.createGain.mock.results.map(
+          ({ value }: any) => value.gain.setTargetAtTime.mock.lastCall[0],
+        );
+      const voice = (type: string) =>
+        act(() =>
+          (global.AudioWorkletNode as any).mock.results[0].value.port.onmessage(
+            new MessageEvent("message", { data: { type } }),
+          ),
+        );
+
+      act(() => result.current.bgmChannel.switchTrack());
+      expect(volumes()).toEqual([0, 0.3]);
+
+      voice("playback-started");
+      expect(volumes()).toEqual([0, 0.1]);
+
+      voice("playback-finished");
+      expect(volumes()).toEqual([0, 0.3]);
+
+      voice("playback-started");
+      act(() => result.current.voiceChannel.reset()); // The answer is over
+      expect(volumes()).toEqual([0, 0.3]);
     });
   });
 
