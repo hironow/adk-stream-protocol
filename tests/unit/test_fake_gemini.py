@@ -1,6 +1,7 @@
 """The fake Gemini answers the requests of this app in the order in which the real one does."""
 
 import asyncio
+import time
 from typing import Any
 
 import pytest
@@ -61,6 +62,10 @@ def calls(content: types.Content | None) -> list[tuple[str | None, dict[str, Any
             [("process_payment", {"amount": 100, "recipient": "Alice", "currency": "USD"})],
         ),
         (
+            "円山さんに10000円送金してください",
+            [("process_payment", {"amount": 10000, "recipient": "円山", "currency": "JPY"})],
+        ),
+        (
             "Process a payment of $100 to Alice",
             [("process_payment", {"amount": 100, "recipient": "Alice", "currency": "USD"})],
         ),
@@ -71,6 +76,8 @@ def calls(content: types.Content | None) -> list[tuple[str | None, dict[str, Any
                 ("mcp_list_notes", {}),
             ],
         ),
+        ("10,500円を山田さんに送金して", []),
+        ("1.500ドルを山田さんに送金して", []),
         ("What does mcp_save_note do?", []),
         ('mcp_save_note {"text": ', []),
         ("mcp_save_note {milk} mcp_list_notes {}", [("mcp_list_notes", {})]),
@@ -104,6 +111,17 @@ async def test_request_without_a_tool_gets_a_text() -> None:
     (part,) = (await answer(user("こんにちは"))).parts or []
 
     assert part.text == "偽モデルの応答です。"
+
+
+@pytest.mark.parametrize("repeated", ["a", "一", "ア", "1", "mcp_"])
+async def test_long_text_does_not_hold_up_the_other_requests(repeated: str) -> None:
+    text = repeated * 20_000
+    start = time.perf_counter()
+
+    content = await answer(user(text))
+
+    assert calls(content) == []
+    assert time.perf_counter() - start < 1  # 2 to 10 seconds when the rules read the text twice
 
 
 async def receive_turn(connection: BaseLlmConnection) -> list[LlmResponse]:

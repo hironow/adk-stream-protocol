@@ -19,12 +19,14 @@ from google.genai import types
 
 _GREETING = "偽モデルの応答です。"
 _PLACES = {"東京": "Tokyo", "サンフランシスコ": "San Francisco", "パリ": "Paris"}
-_NAME = r"(?P<name>[A-Za-z]+|[一-龥]+|[ァ-ヶー]+)"
+# Each look-behind starts a word only once: without it a long text takes minutes
+_NAME = r"(?P<name>(?<![A-Za-z])[A-Za-z]+|(?<![一-龥])[一-龥]+|(?<![ァ-ヶー])[ァ-ヶー]+)"
 _PAYMENTS = [
-    rf"{_NAME}(?:さん)?に(?P<amount>\d+)ドル",
-    rf"(?P<amount>\d+)ドルを{_NAME}(?:さん)?に",
-    rf"\$(?P<amount>\d+) to {_NAME}",
+    rf"{_NAME}(?:さん)?に(?P<amount>\d+)(?P<currency>ドル|円)",
+    rf"(?<![\d.,])(?P<amount>\d+)(?P<currency>ドル|円)を{_NAME}(?:さん)?に",
+    rf"(?P<currency>\$)(?P<amount>\d+) to {_NAME}",
 ]
+_CURRENCIES = {"ドル": "USD", "$": "USD", "円": "JPY"}
 
 
 class FakeGemini(BaseLlm):
@@ -144,7 +146,11 @@ def _requested_calls(text: str) -> list[types.FunctionCall]:
         calls += [
             (
                 "process_payment",
-                {"amount": int(found["amount"]), "recipient": found["name"], "currency": "USD"},
+                {
+                    "amount": int(found["amount"]),
+                    "recipient": found["name"],
+                    "currency": _CURRENCIES[found["currency"]],
+                },
             )
             for found in re.finditer(payment, text)
         ]
@@ -153,7 +159,7 @@ def _requested_calls(text: str) -> list[types.FunctionCall]:
     if re.search(r"現在地|my location|where am I", text, re.IGNORECASE):
         calls.append(("get_location", {}))
     # A tool of a remote MCP server: its name, then its arguments as JSON
-    for remote in re.finditer(r"(mcp_\w+) (?=\{)", text):
+    for remote in re.finditer(r"(?<![A-Za-z0-9_])(mcp_\w+) (?=\{)", text):
         with contextlib.suppress(json.JSONDecodeError):  # then it is only text
             arguments, _ = json.JSONDecoder().raw_decode(text, remote.end())
             calls.append((remote[1], arguments))
