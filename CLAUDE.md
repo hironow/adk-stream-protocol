@@ -5,7 +5,7 @@ read this @SPEC.md and interview me in detail using the AskUserQuestionTool abou
 
 This repository uses trunk-based development without pull requests: follow the `trunk-based-development` skill and land every change with `bash .tbd/bin/tbd land`.
 
-Run the offline checks yourself with `just verify` (no Gemini API call). Do not start the server or run the tests that need it (`just test-py-e2e`, `just test-browser`): give the user instructions instead, and the user will provide the server logs and test results. Ask before running anything that costs money, such as tests that call the Gemini API.
+Run the offline checks yourself with `just verify` (no Gemini API call), and the browser tests with `just test-browser` (no cost: they start their own servers with the fake model, and ports 3000 and 8000 must be free). Do not start the server or run the tests that need a running one (`just test-py-e2e`): give the user instructions instead, and the user will provide the server logs and test results. Ask before running anything that costs money, such as `just test-py-paid` or another test that calls the Gemini API.
 
 One exception: with the fake model (`ADK_MODEL_PROVIDER=fake`, no cost) you may start the server and run the E2E tests against it yourself. Use a free port and a temporary folder, so that `.env.local` is not read, and stop the server afterwards.
 
