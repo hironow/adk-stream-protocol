@@ -327,9 +327,9 @@ test:
     uv run pytest tests/unit/ tests/integration/ -n auto
     bunx vitest run lib/tests/unit lib/tests/integration
 
-# Run all tests (requires servers for e2e/browser)
+# Run all tests with the fake models (they start their own servers; test-browser needs ports 3000 and 8000)
 [group("test")]
-test-all: test-py test-py-e2e test-ts test-browser
+test-all: verify-pytest verify-vitest test-browser
     @echo "All tests completed."
 
 
@@ -371,10 +371,10 @@ test-ts-e2e:
 # Browser Tests (playwright) - UI-specific tests only
 # ============================================================================
 
-# Run Playwright UI tests (requires frontend + backend servers)
+# Run Playwright UI tests on their own servers with the fake models (ports 3000 and 8000 must be free)
 [group("test-browser")]
 test-browser:
-    @echo "Running Playwright browser tests (requires servers)..."
+    @echo "Running Playwright browser tests..."
     bunx playwright test scenarios/
 
 # Update Playwright snapshots

@@ -273,7 +273,7 @@ just server               # Run backend server only
 
 # Testing
 just test                 # Run fast tests (no server required)
-just test-all             # Run all tests (requires servers)
+just test-all             # Run all tests (starts its own servers, no cost)
 just test-py              # Python unit + integration
 just test-ts              # Vitest all tests
 just test-browser         # Playwright UI tests (starts its own servers, no cost)

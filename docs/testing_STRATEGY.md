@@ -16,7 +16,7 @@ Comprehensive testing strategy for the ADK AI Data Protocol project.
 # 高速テスト（サーバー不要）- pytest + vitest unit/integration
 just test
 
-# 全テスト（要サーバー）
+# 全テスト（サーバーは自分で起動する。無料）
 just test-all
 
 # Python テスト
