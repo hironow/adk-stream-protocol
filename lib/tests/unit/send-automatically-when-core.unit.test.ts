@@ -5,8 +5,11 @@
  * Uses exact message structures from bidi-public-api.test.ts to ensure compatibility.
  */
 
-import { describe, expect, it } from "vitest";
-import { sendAutomaticallyWhenCore } from "../../send-automatically-when";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  clearSentApprovalStates,
+  sendAutomaticallyWhenCore,
+} from "../../send-automatically-when";
 import {
   registerFrontendExecuteTool,
   resetFrontendExecuteTools,
@@ -14,6 +17,8 @@ import {
 
 describe("sendAutomaticallyWhenCore", () => {
   const mockLog = (msg: string) => console.log(`[Test Log] ${msg}`);
+
+  beforeEach(clearSentApprovalStates);
 
   describe("Basic validation", () => {
     it("returns false when messages array is empty", () => {

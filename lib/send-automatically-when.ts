@@ -36,7 +36,7 @@ export function sendAutomaticallyWhenCore(
   try {
     const decision = decideAutoSend({
       mode,
-      message: messages[messages.length - 1],
+      messages,
       sentApprovals: [...sentApprovalStates],
       frontendTools: getFrontendExecuteToolNames(),
     });

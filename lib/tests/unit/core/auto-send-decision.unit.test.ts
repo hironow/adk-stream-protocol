@@ -24,26 +24,43 @@ const failed = (id: string) => tool(id, "output-error");
 const finished = (id: string, extra: Partial<AutoSendPart> = {}) =>
   tool(id, "output-available", { output: { ok: true }, ...extra });
 
+const user = (id: string) => ({ id, role: "user" });
+
 function decide(parts: AutoSendPart[], input: Partial<AutoSendInput> = {}) {
   return decideAutoSend({
     mode: "bidi",
-    message: { id: "m1", role: "assistant", parts },
+    messages: [user("u1"), { id: "m1", role: "assistant", parts }],
     sentApprovals: [],
     frontendTools: ["get_location"],
     ...input,
   });
 }
 
+/** The AI SDK copies the older parts into the message with the ID of the reply. */
+const decideReply = (
+  id: string,
+  parts: AutoSendPart[],
+  input: Partial<AutoSendInput>,
+) =>
+  decide([], {
+    messages: [
+      user("u1"),
+      { id: "m1", role: "assistant", parts: [] },
+      { id, role: "assistant", parts },
+    ],
+    ...input,
+  });
+
 describe("decideAutoSend", () => {
   it("waits when there is no assistant message", () => {
-    expect(decide([], { message: undefined }).reason).toBe("no-message");
+    expect(decide([], { messages: [] }).reason).toBe("no-message");
     expect(
-      decide([], { message: { role: "user", parts: [approved("a")] } }),
+      decide([], { messages: [{ role: "user", parts: [approved("a")] }] }),
     ).toMatchObject({ send: false, reason: "not-assistant" });
   });
 
   it("waits when the message has no parts", () => {
-    expect(decide([], { message: { role: "assistant" } })).toMatchObject({
+    expect(decide([], { messages: [{ role: "assistant" }] })).toMatchObject({
       send: false,
       reason: "no-approval",
     });
@@ -54,14 +71,38 @@ describe("decideAutoSend", () => {
       expect(decide([approved("b"), denied("a")])).toEqual({
         send: true,
         reason: "approvals-complete",
-        remember: ["bidi:m1:a,b"],
+        remember: ["bidi:u1:a,b"],
         forget: [],
       });
     });
 
-    it("names a message without an ID unknown", () => {
-      const message = { role: "assistant", parts: [approved("a")] };
-      expect(decide([], { message }).remember).toEqual(["bidi:unknown:a"]);
+    it("names a turn without a message of the user unknown", () => {
+      const messages = [{ role: "assistant", parts: [approved("a")] }];
+      expect(decide([], { messages }).remember).toEqual(["bidi:unknown:a"]);
+    });
+
+    it("does not send again when the reply without a result is a new message", () => {
+      const parts = [
+        finished("a", {
+          type: "tool-get_location",
+          approval: { approved: true },
+        }),
+        approved("b"),
+      ];
+      const { remember } = decide(parts);
+      expect(
+        decideReply("m2", [...parts, text], { sentApprovals: remember }),
+      ).toMatchObject({ send: false, reason: "already-sent" });
+    });
+
+    it("sends again when the backend asks about the same call a second time", () => {
+      const answer = (id: string) =>
+        approved("a", { approval: { id, approved: true } });
+      const { remember } = decide([answer("approval-1")]);
+      expect(remember).toEqual(["bidi:u1:a#approval-1"]);
+      expect(
+        decide([answer("approval-2")], { sentApprovals: remember }).send,
+      ).toBe(true);
     });
 
     it("waits while one tool still needs an answer", () => {
@@ -81,7 +122,7 @@ describe("decideAutoSend", () => {
     });
 
     it("sends the same approval only once", () => {
-      const sentApprovals = ["bidi:m1:a"];
+      const sentApprovals = ["bidi:u1:a"];
       expect(decide([approved("a")], { sentApprovals })).toMatchObject({
         send: false,
         reason: "already-sent",
@@ -94,7 +135,7 @@ describe("decideAutoSend", () => {
 
     it("sends again when a tool result came after the approval", () => {
       const parts = [finished("a"), approved("b")];
-      expect(decide(parts, { sentApprovals: ["bidi:m1:b"] })).toMatchObject({
+      expect(decide(parts, { sentApprovals: ["bidi:u1:b"] })).toMatchObject({
         send: true,
         reason: "approvals-complete",
       });
@@ -106,23 +147,23 @@ describe("decideAutoSend", () => {
       ["the model spoke first", [text, finished("a"), approved("b")]],
       ["the model spoke in between", [finished("a"), text, denied("b")]],
     ])("sends the next approval when %s", (_case, parts) => {
-      expect(decide(parts, { sentApprovals: ["bidi:m1:a"] })).toEqual({
+      const decision = decide(parts, { sentApprovals: ["bidi:u1:a"] });
+      expect(decision).toMatchObject({
         send: true,
         reason: "approvals-complete",
-        remember: ["bidi:m1:b"],
-        forget: [],
       });
+      expect(decision.remember).toContain("bidi:u1:b");
     });
 
     it("does not send an approval again that went out with another one", () => {
-      const sentApprovals = ["bidi:m1:a,b"];
+      const sentApprovals = ["bidi:u1:a,b"];
       expect(
         decide([failed("a"), approved("b")], { sentApprovals }),
       ).toMatchObject({ send: false, reason: "already-sent" });
     });
 
     it("sends when one of the approvals has not gone out yet", () => {
-      const sentApprovals = ["bidi:m1:a", "sse:m1:b", "bidi:m2:b"];
+      const sentApprovals = ["bidi:u1:a", "sse:u1:b", "bidi:u2:b"];
       expect(
         decide([approved("a"), approved("b")], { sentApprovals }).send,
       ).toBe(true);
@@ -153,6 +194,80 @@ describe("decideAutoSend", () => {
       expect(decide([approved("a", { type, output: {} })]).send).toBe(true);
     });
 
+    describe("whose output took the place of the approval", () => {
+      const located = (id: string, extra: Partial<AutoSendPart> = {}) =>
+        finished(id, { type, approval: { approved: true }, ...extra });
+
+      it("sends the approval and the output once", () => {
+        expect(decide([located("a")])).toEqual({
+          send: true,
+          reason: "approvals-complete",
+          remember: ["bidi:u1:a", "bidi:u1:output:a"],
+          forget: [],
+        });
+      });
+
+      it.each([
+        ["an answer", [text], "answered"],
+        ["nothing", [], "no-approval"],
+      ])("does not send again when the backend answers %s in a new message", (_case, reply, reason) => {
+        const { remember } = decide([located("a")]);
+        expect(
+          decideReply("m2", [located("a"), ...reply], {
+            sentApprovals: remember,
+          }),
+        ).toMatchObject({
+          send: false,
+          reason,
+        });
+      });
+
+      it("does not wait for an approval that was already sent with it", () => {
+        const parts = [located("a"), denied("b")];
+        const { remember } = decide(parts);
+        expect(decide(parts, { sentApprovals: remember })).toMatchObject({
+          send: false,
+          reason: "already-sent",
+        });
+      });
+
+      it("sends although the model spoke before the call", () => {
+        expect(decide([text, located("a")]).send).toBe(true);
+      });
+
+      it("waits until the other tools have an answer", () => {
+        expect(decide([located("a"), requested("b")])).toMatchObject({
+          send: false,
+          reason: "waiting-for-approval",
+        });
+        expect(decide([located("a"), denied("b")])).toMatchObject({
+          send: true,
+          remember: ["bidi:u1:a,b", "bidi:u1:output:a"],
+        });
+      });
+
+      it("sends after a tool that the backend ran", () => {
+        const parts = [text, finished("a"), located("b")];
+        expect(decide(parts)).toMatchObject({
+          send: true,
+          remember: ["bidi:u1:b", "bidi:u1:output:a", "bidi:u1:output:b"],
+        });
+      });
+
+      it("waits for an output that is missing", () => {
+        expect(decide([located("a", { output: undefined })]).reason).toBe(
+          "waiting-for-frontend-output",
+        );
+      });
+
+      it.each([
+        ["the backend ran it", { type: "tool-process_payment" }],
+        ["nobody approved it", { approval: undefined }],
+      ])("is only a finished tool when %s", (_case, extra) => {
+        expect(decide([text, located("a", extra)]).reason).toBe("answered");
+      });
+    });
+
     it("does not wait for the output of a denied tool", () => {
       expect(decide([denied("a", { type })]).send).toBe(true);
     });
@@ -170,18 +285,55 @@ describe("decideAutoSend", () => {
       expect(decide([finished("a")])).toEqual({
         send: true,
         reason: "frontend-output",
-        remember: [],
+        remember: ["bidi:u1:output:a"],
         forget: [],
       });
     });
 
-    it("sends the output of a call that was approved, and remembers nothing", () => {
+    it("sends the output of a call that was approved", () => {
       const parts = [finished("a"), approved("a"), requested("b")];
       expect(decide(parts)).toMatchObject({
         send: true,
         reason: "frontend-output",
-        remember: [],
+        remember: ["bidi:u1:output:a"],
       });
+    });
+
+    it.each([
+      ["an output", [finished("a")]],
+      ["an output before an approval", [finished("a"), approved("b")]],
+      [
+        "a payment before a location",
+        [finished("a"), finished("b", { type, approval: { approved: true } })],
+      ],
+    ])("sends %s once, although the backend answers nothing", (_case, parts) => {
+      const first = decide(parts);
+      expect(first.send).toBe(true);
+      expect(decide(parts, { sentApprovals: first.remember }).send).toBe(false);
+    });
+
+    it("sends an output once, although every empty reply is a new message", () => {
+      const { remember } = decide([finished("a")]);
+      expect(
+        decideReply("m2", [finished("a")], { sentApprovals: remember }).send,
+      ).toBe(false);
+    });
+
+    it("sends the output of a later turn, although the call has an old ID", () => {
+      const { remember } = decide([finished("a")]);
+      const messages = [
+        user("u1"),
+        user("u2"),
+        { id: "m2", role: "assistant", parts: [finished("a")] },
+      ];
+      expect(decide([], { messages, sentApprovals: remember }).send).toBe(true);
+    });
+
+    it("sends a second output of the same message", () => {
+      const sentApprovals = ["bidi:u1:output:a"];
+      expect(
+        decide([finished("a"), finished("b")], { sentApprovals }),
+      ).toMatchObject({ send: true, remember: ["bidi:u1:output:b"] });
     });
 
     it("waits for the other approval when an older call has its output", () => {
@@ -199,17 +351,24 @@ describe("decideAutoSend", () => {
 
   describe("the end of a turn", () => {
     it("waits after the answer, and forgets the approvals of that message", () => {
-      const sentApprovals = ["bidi:m1:a", "sse:m1:a", "bidi:m2:b"];
+      const sentApprovals = [
+        "bidi:u1:a",
+        "bidi:u1:output:a",
+        "sse:u1:a",
+        "sse:u1:output:a",
+        "bidi:u2:b",
+        "bidi:u2:output:b",
+      ];
       expect(decide([finished("a"), text], { sentApprovals })).toEqual({
         send: false,
         reason: "answered",
         remember: [],
-        forget: ["bidi:m1:a"],
+        forget: ["bidi:u1:a", "bidi:u1:output:a"],
       });
     });
 
     it("waits when text follows an output while an approval is open", () => {
-      const sentApprovals = ["bidi:m1:a"];
+      const sentApprovals = ["bidi:u1:a"];
       const parts = [finished("a"), approved("a"), text];
       expect(decide(parts, { sentApprovals })).toEqual({
         send: false,

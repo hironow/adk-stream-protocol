@@ -12,14 +12,16 @@ export interface AutoSendPart {
   toolName?: string;
   output?: unknown;
   error?: unknown;
-  approval?: { approved?: unknown };
+  approval?: { id?: string; approved?: unknown };
 }
 
 export interface AutoSendInput {
   mode: string;
-  message:
-    | { id?: string; role?: string; parts?: readonly AutoSendPart[] }
-    | undefined;
+  messages: readonly {
+    id?: string;
+    role?: string;
+    parts?: readonly AutoSendPart[];
+  }[];
   /** The keys that earlier decisions asked to remember */
   sentApprovals: readonly string[];
   /** Names of the tools that run in the browser */
@@ -50,36 +52,69 @@ function wait(reason: AutoSendReason, forget: string[] = []): AutoSendDecision {
   return { send: false, reason, remember: [], forget };
 }
 
-function send(
-  reason: AutoSendReason,
-  remember: string[] = [],
-): AutoSendDecision {
+function send(reason: AutoSendReason, remember: string[]): AutoSendDecision {
   return { send: true, reason, remember, forget: [] };
+}
+
+/**
+ * An approved tool that ran in the browser. The AI SDK keeps one state per call, so the output takes
+ * the place of "approval-responded" and only the verdict still tells of the approval.
+ */
+function hasApprovalAndOutput(
+  tool: AutoSendPart,
+  frontendTools: readonly string[],
+): boolean {
+  return (
+    tool.state === "output-available" &&
+    tool.approval?.approved === true &&
+    frontendTools.includes(extractToolName(tool))
+  );
 }
 
 export function decideAutoSend({
   mode,
-  message,
+  messages,
   sentApprovals,
   frontendTools,
 }: AutoSendInput): AutoSendDecision {
+  const message = messages.at(-1);
   if (!message) return wait("no-message");
   if (message.role !== "assistant") return wait("not-assistant");
 
   const parts = message.parts || [];
   const tools = parts.filter(isToolPart);
-  const responded = tools.filter((tool) => tool.state === "approval-responded");
-  const undecided = tools.some((tool) => tool.state === "approval-requested");
-  const finished = tools.filter(
-    (tool) => tool.state === "output-available" && tool.output !== undefined,
+  /** The turn, not the message: an SSE reply is a new message with a copy of the older parts */
+  const turn = messages.filter(({ role }) => role === "user").at(-1)?.id;
+  const keyPrefix = `${mode}:${turn || "unknown"}:`;
+  /** The backend can ask about the same call again, with a new approval ID */
+  const callKey = (tool: AutoSendPart) =>
+    [tool.toolCallId, tool.approval?.id].filter(Boolean).join("#");
+  const outputKey = (tool: AutoSendPart) =>
+    `${keyPrefix}output:${callKey(tool)}`;
+  const unsent = tools.filter(
+    (tool) => !sentApprovals.includes(outputKey(tool)),
   );
+  const located = unsent.filter((tool) =>
+    hasApprovalAndOutput(tool, frontendTools),
+  );
+  const responded = tools.filter(
+    (tool) => tool.state === "approval-responded" || located.includes(tool),
+  );
+  const undecided = tools.some((tool) => tool.state === "approval-requested");
+  /** The other tools whose output did not go out yet */
+  const finished = unsent.filter(
+    (tool) =>
+      tool.state === "output-available" &&
+      tool.output !== undefined &&
+      !located.includes(tool),
+  );
+  const outputKeys = [...finished, ...located].map(outputKey);
   const answered = parts.some((part) => part.type === "text");
   const approvalActive = responded.length > 0 || undecided;
   /** The last approval and what the backend sent after it; everything when there is none */
   const reaction = parts.slice(
     Math.max(0, parts.lastIndexOf(responded[responded.length - 1])),
   );
-  const keyPrefix = `${mode}:${message.id || "unknown"}:`;
 
   if (answered && !approvalActive) {
     return wait(
@@ -90,11 +125,11 @@ export function decideAutoSend({
 
   if (finished.length > 0) {
     if (reaction.some((part) => part.type === "text")) return wait("answered");
-    if (!approvalActive) return send("frontend-output");
+    if (!approvalActive) return send("frontend-output", outputKeys);
 
     const respondedIds = responded.map((tool) => tool.toolCallId);
     if (finished.some((tool) => respondedIds.includes(tool.toolCallId))) {
-      return send("frontend-output");
+      return send("frontend-output", outputKeys);
     }
   }
 
@@ -109,19 +144,19 @@ export function decideAutoSend({
   if (outputMissing) return wait("waiting-for-frontend-output");
   if (undecided) return wait("waiting-for-approval");
 
-  const respondedIds = responded.map((tool) => tool.toolCallId).sort();
+  const respondedIds = responded.map(callKey).sort();
   const approvalKey = `${keyPrefix}${respondedIds.join(",")}`;
   const sentIds = sentApprovals
     .filter((key) => key.startsWith(keyPrefix))
     .flatMap((key) => key.slice(keyPrefix.length).split(","));
   if (
     finished.length === 0 &&
-    respondedIds.every((id) => sentIds.includes(`${id}`))
+    respondedIds.every((id) => sentIds.includes(id))
   ) {
     return wait("already-sent");
   }
   if (reaction.some((part) => part.state === "output-error" || part.error)) {
     return wait("tool-failed");
   }
-  return send("approvals-complete", [approvalKey]);
+  return send("approvals-complete", [approvalKey, ...outputKeys]);
 }
