@@ -478,7 +478,7 @@ export function MessageComponent({
               paddingTop: "0.75rem",
               borderTop: "1px solid #374151",
               fontSize: "0.75rem",
-              color: "#6b7280",
+              color: "#9ca3af",
               display: "flex",
               gap: "1rem",
             }}
@@ -508,7 +508,7 @@ export function MessageComponent({
               paddingTop: "0.75rem",
               borderTop: "1px solid #374151",
               fontSize: "0.75rem",
-              color: "#6b7280",
+              color: "#9ca3af",
             }}
           >
             <div style={{ marginBottom: "0.5rem", fontWeight: 600 }}>
@@ -548,7 +548,7 @@ export function MessageComponent({
               paddingTop: "0.75rem",
               borderTop: "1px solid #374151",
               fontSize: "0.75rem",
-              color: "#6b7280",
+              color: "#9ca3af",
             }}
           >
             <div style={{ marginBottom: "0.5rem", fontWeight: 600 }}>
@@ -576,7 +576,7 @@ export function MessageComponent({
                   [{citation.startIndex}-{citation.endIndex}] {citation.uri}
                 </a>
                 {citation.license && (
-                  <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>
+                  <span style={{ marginLeft: "0.5rem", color: "#9ca3af" }}>
                     ({citation.license})
                   </span>
                 )}
@@ -593,7 +593,7 @@ export function MessageComponent({
               paddingTop: "0.75rem",
               borderTop: "1px solid #374151",
               fontSize: "0.75rem",
-              color: "#6b7280",
+              color: "#9ca3af",
               display: "flex",
               gap: "1rem",
             }}
@@ -619,7 +619,7 @@ export function MessageComponent({
               paddingTop: "0.75rem",
               borderTop: "1px solid #374151",
               fontSize: "0.75rem",
-              color: "#6b7280",
+              color: "#9ca3af",
             }}
           >
             <span>
