@@ -10,6 +10,8 @@ import {
   buildUseChatOptions,
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
+import { decideToolStart } from "@/lib/core/tool-start";
+import { toolOutput, useToolExecutors } from "@/lib/hooks/use-tool-executors";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
 
 interface ChatProps {
@@ -56,6 +58,8 @@ export function Chat({
     [mode],
   );
 
+  const { execute } = useToolExecutors();
+
   const {
     messages,
     sendMessage,
@@ -65,6 +69,24 @@ export function Chat({
     addToolOutput,
   } = useChat({
     ...useChatOptions,
+    // Called only while an answer streams in, not for the calls of an older chat
+    onToolCall: async ({ toolCall }) => {
+      const start = decideToolStart({ mode, toolName: toolCall.toolName });
+      if (start === "leave") return;
+      const result = await execute(
+        toolCall.toolName,
+        toolCall.input as Record<string, unknown>,
+      );
+      if (start === "run-and-answer") {
+        // Not addToolOutput: that sends only after the answer, which waits for this result
+        transport?.__sendToolResult(
+          toolCall.toolCallId,
+          toolOutput(result) as Record<string, unknown>,
+        );
+      } else if (!result.success) {
+        console.warn(`[Chat] ${toolCall.toolName} failed: ${result.error}`);
+      }
+    },
   });
 
   // DEBUG: Log messages array changes to understand sendAutomaticallyWhen behavior
@@ -348,6 +370,7 @@ export function Chat({
         }
         tabIndex={-1}
         aria-label={`Background music track ${audioContext.bgmChannel.currentTrack + 1}`}
+        aria-busy={!audioContext.isReady && !audioContext.error}
         style={{
           position: "fixed",
           top: "1rem",

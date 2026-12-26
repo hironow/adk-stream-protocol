@@ -135,6 +135,28 @@ test.describe("Tool Execution UI (Core)", () => {
     await expect(page.locator("pre").first()).toHaveText(/"location": "Tokyo"/);
   });
 
+  for (const mode of ["adk-sse", "adk-bidi"] as const) {
+    test(`should change the music without an approval (${mode})`, async ({
+      page,
+    }) => {
+      // Given: The first track is loaded
+      await selectBackendMode(page, mode);
+      await expect(
+        page.getByRole("button", { name: "Background music track 1" }),
+      ).toHaveAttribute("aria-busy", "false");
+
+      // When
+      await sendTextMessage(page, "Play track 2");
+
+      // Then
+      await expect(
+        page.getByRole("button", { name: "Background music track 2" }),
+      ).toBeVisible();
+      await expect(toolNames(page)).toHaveText(["change_bgm"]);
+      await expect(toolStates(page)).toHaveText(["Completed"]);
+    });
+  }
+
   test("should show loading state during tool execution", async ({ page }) => {
     // Given: A payment waits for the approval, and the backend will answer only when the test says so
     await selectBackendMode(page, "adk-sse");

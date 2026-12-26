@@ -659,7 +659,7 @@ const transport = new ChunkLoggingTransport(delegate, mode);
 
 **Issue**: Frontend Execute tools don't trigger new assistant messages
 
-**Symptom**: `waitForAssistantResponse` times out after approving tools like `get_location` or `change_bgm`.
+**Symptom**: `waitForAssistantResponse` times out after approving `get_location`.
 
 **Root Cause**: Frontend Execute tools (ADR-0005) execute directly in the browser and call `addToolOutput()` inline. This doesn't necessarily create a new assistant message - the tool result is set directly on the existing tool invocation.
 
@@ -678,7 +678,6 @@ await waitForFrontendExecuteComplete(page);
 **Affected Tools**:
 
 - `get_location` - Browser Geolocation API
-- `change_bgm` - Audio context track switching
 
 ---
 

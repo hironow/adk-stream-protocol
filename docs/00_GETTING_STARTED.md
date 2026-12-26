@@ -300,18 +300,14 @@ just check                # Run all checks (lint + typecheck + agents)
 3. Tool result is displayed in the chat
 4. AI uses the result to formulate response
 
-### Example 3: Tool Approval (BGM Change)
+### Example 3: Tool in the Browser (BGM Change)
 
-**Prerequisites:** ADK SSE or BIDI mode
+**Prerequisites:** ADK SSE or BIDI mode, and audio enabled in the page
 
-1. Type: "Change the background music to jazz"
+1. Type: "Change the background music to track 2" (there are tracks 1 and 2)
 2. AI requests the `change_bgm` tool
-3. **Approval dialog appears** in the UI
-4. Click **Approve** or **Deny**
-5. If approved:
-   - Browser AudioContext switches track
-   - AI receives confirmation
-   - AI responds with success message
+3. The browser switches the track at once: this tool needs no approval
+4. AI responds with success message
 
 ### Example 4: Location-Based Query
 

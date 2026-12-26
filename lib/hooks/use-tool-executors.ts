@@ -181,13 +181,13 @@ export function resetToolExecutors(): void {
  * }
  */
 export function useToolExecutors() {
-  const { bgmChannel } = useAudio();
+  const { bgmChannel, isReady } = useAudio();
 
   const deps: ToolExecutorDependencies = useMemo(
     () => ({
-      bgmChannel,
+      bgmChannel: isReady ? bgmChannel : undefined,
     }),
-    [bgmChannel],
+    [bgmChannel, isReady],
   );
 
   const execute = useCallback(
