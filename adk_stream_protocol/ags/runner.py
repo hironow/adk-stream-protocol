@@ -97,7 +97,7 @@ SSE_TOOLS = [
         get_location, require_confirmation=True
     ),  # User location retrieval with ADK native confirmation
     # Not in BIDI_TOOLS: ADK cannot ask for the approval of these calls in live mode
-    *remote_mcp_tools(os.getenv("MCP_SERVER_URL")),
+    *remote_mcp_tools(os.getenv("MCP_SERVER_URL"), os.getenv("MCP_SERVER_TOKEN")),
 ]
 
 # ========= BIDI Tools Definition ==========

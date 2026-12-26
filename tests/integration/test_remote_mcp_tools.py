@@ -19,6 +19,9 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 from mcp.server.fastmcp import FastMCP
 from sse_starlette.sse import AppStatus
+from starlette.datastructures import Headers
+from starlette.responses import Response
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from adk_stream_protocol.ags.remote_mcp import remote_mcp_tools
 
@@ -26,9 +29,26 @@ from adk_stream_protocol.ags.remote_mcp import remote_mcp_tools
 class NoteServer:
     """An MCP server with one tool, which keeps the notes that it gets."""
 
-    def __init__(self) -> None:
+    def __init__(self, token: str | None = None) -> None:
         self.notes: list[str] = []
         self.url = ""
+        self._token = token
+
+    def _guarded(self, app: ASGIApp) -> ASGIApp:
+        """Refuse every request without the token, if the server has one."""
+
+        async def guard(scope: Scope, receive: Receive, send: Send) -> None:
+            expected = f"Bearer {self._token}"
+            if (
+                self._token
+                and scope["type"] == "http"
+                and Headers(scope=scope).get("authorization") != expected
+            ):
+                await Response(status_code=401)(scope, receive, send)
+            else:
+                await app(scope, receive, send)
+
+        return guard
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[NoteServer]:
@@ -44,7 +64,9 @@ class NoteServer:
         with socket.create_server(("127.0.0.1", 0)) as listener:
             self.url = f"http://127.0.0.1:{listener.getsockname()[1]}/mcp"
             server = uvicorn.Server(
-                uvicorn.Config(mcp.streamable_http_app(), log_level="warning", ws="none")
+                uvicorn.Config(
+                    self._guarded(mcp.streamable_http_app()), log_level="warning", ws="none"
+                )
             )
             serving = asyncio.create_task(server.serve(sockets=[listener]))
             try:
@@ -76,9 +98,11 @@ class NoteTakingLlm(BaseLlm):
 
 
 @asynccontextmanager
-async def agent_with(url: str) -> AsyncGenerator[InMemoryRunner]:
+async def agent_with(url: str, token: str | None = None) -> AsyncGenerator[InMemoryRunner]:
     agent = Agent(
-        name="scripted", model=NoteTakingLlm(model="scripted"), tools=[*remote_mcp_tools(url)]
+        name="scripted",
+        model=NoteTakingLlm(model="scripted"),
+        tools=[*remote_mcp_tools(url, token)],
     )
     app = App(
         name="scripted", root_agent=agent, resumability_config=ResumabilityConfig(is_resumable=True)
@@ -103,16 +127,24 @@ async def send(runner: InMemoryRunner, part: types.Part) -> list[Any]:
     ]
 
 
+def texts(events: list[Any]) -> list[str | None]:
+    """The text of every part, and None for a part that is something else."""
+    return [part.text for event in events if event.content for part in event.content.parts]
+
+
 @pytest.mark.parametrize("url", [None, ""])
 def test_no_server_is_used_without_a_url(url: str | None) -> None:
     """A server is an explicit choice."""
     assert remote_mcp_tools(url) == []
 
 
+@pytest.mark.parametrize("token", [None, "secret"])
 @pytest.mark.parametrize("approved", [True, False])
-async def test_a_remote_tool_runs_only_after_the_user_approves(approved: bool) -> None:
+async def test_a_remote_tool_runs_only_after_the_user_approves(
+    approved: bool, token: str | None
+) -> None:
     """The server decides what its tools do, so the user decides about each call."""
-    async with NoteServer().running() as server, agent_with(server.url) as runner:
+    async with NoteServer(token).running() as server, agent_with(server.url, token) as runner:
         # given
         events = await send(runner, types.Part(text="Remember the milk"))
         [confirmation] = [
@@ -135,6 +167,16 @@ async def test_a_remote_tool_runs_only_after_the_user_approves(approved: bool) -
         assert any("saved: milk" in response for response in responses) is approved
 
 
+@pytest.mark.parametrize("token", ["wrong", None])
+async def test_the_agent_answers_when_the_server_refuses_it(token: str | None) -> None:
+    """Without the right token the agent has no remote tools."""
+    async with NoteServer("secret").running() as server, agent_with(server.url, token) as runner:
+        events = await send(runner, types.Part(text="Remember the milk"))
+
+    assert texts(events) == ["done"]
+    assert server.notes == []
+
+
 async def test_the_agent_answers_when_the_server_is_down() -> None:
     """A remote server that is down should not take the chat with it."""
     # given: a port that only the system may use, and that refuses at once
@@ -145,5 +187,4 @@ async def test_the_agent_answers_when_the_server_is_down() -> None:
         events = await send(runner, types.Part(text="Remember the milk"))
 
     # then
-    parts = [part for event in events if event.content for part in event.content.parts]
-    assert [part.text for part in parts] == ["done"]
+    assert texts(events) == ["done"]
