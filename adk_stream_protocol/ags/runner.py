@@ -9,8 +9,9 @@ This module contains:
 
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 from google.adk.agents import Agent
 from google.adk.apps import App, ResumabilityConfig
@@ -101,53 +102,22 @@ SSE_TOOLS = [
 ]
 
 # ========= BIDI Tools Definition ==========
-# BIDI mode uses BLOCKING behavior mode (BIDI Blocking Mode)
-# Tools use types.Behavior.BLOCKING to await approval inside function without blocking event loop
-#
-# IMPORTANT: Cannot use FunctionTool(..., require_confirmation=True) in BIDI mode
-# because Live API doesn't support automatic tool response handling.
-# Use BLOCKING behavior to await approval_queue inside tool function.
+# ADK cannot ask for the approval of a call in live mode (require_confirmation=True), so these tools
+# wait for the user themselves.
 
 
-# Sync wrappers for FunctionDeclaration creation (from_callable_with_api_option cannot handle ToolContext)
-def process_payment_sync(
-    amount: float, recipient: str, currency: str = "USD", description: str = ""
-) -> dict:
-    """Sync wrapper for process_payment declaration (used for BIDI mode)."""
-    return {"status": "pending"}
+def live_tool(function: Callable[..., Any]) -> FunctionTool:
+    """A tool whose result the live model waits for.
 
+    From gemini-live-1 on, a model goes on talking while a tool runs, unless the tool is BLOCKING.
+    """
+    tool = FunctionTool(function)
+    tool.behavior = types.Behavior.BLOCKING
+    return tool
 
-def get_location_sync() -> dict:
-    """Sync wrapper for get_location declaration (used for BIDI mode)."""
-    return {"status": "pending"}
-
-
-# Create FunctionDeclarations with BLOCKING behavior
-process_payment_declaration = types.FunctionDeclaration.from_callable_with_api_option(
-    callable=process_payment_sync,
-    api_option="GEMINI_API",
-    behavior=types.Behavior.BLOCKING,
-)
-
-get_location_declaration = types.FunctionDeclaration.from_callable_with_api_option(
-    callable=get_location_sync,
-    api_option="GEMINI_API",
-    behavior=types.Behavior.BLOCKING,
-)
-
-# Create FunctionTools from actual implementations with BLOCKING declarations
-PROCESS_PAYMENT_BLOCKING = FunctionTool(process_payment)
-PROCESS_PAYMENT_BLOCKING._declaration = process_payment_declaration  # type: ignore[attr-defined]
-
-GET_LOCATION_BLOCKING = FunctionTool(get_location)
-GET_LOCATION_BLOCKING._declaration = get_location_declaration  # type: ignore[attr-defined]
 
 BIDI_TOOLS = [
-    get_weather,  # Weather information retrieval (server, no approval)
-    # BIDI Blocking Mode: BLOCKING behavior for approval-required tools
-    PROCESS_PAYMENT_BLOCKING,  # Payment processing with BLOCKING await for approval
-    change_bgm,  # Background music control (client execution, no approval)
-    GET_LOCATION_BLOCKING,  # User location retrieval with BLOCKING await for approval
+    live_tool(function) for function in (get_weather, process_payment, change_bgm, get_location)
 ]
 
 # ========= Define Agents ==========

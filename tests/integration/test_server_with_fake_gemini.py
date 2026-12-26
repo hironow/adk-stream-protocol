@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from google.adk.models import LlmRequest
 
 import server
 from adk_stream_protocol.ags import BIDI_MODEL
@@ -71,3 +72,29 @@ def test_answer_in_several_turns_reaches_the_browser_as_one(
     # then
     assert re.fullmatch(r"偽モデルの応答です。get_weather: \{.*\}", spoken(events))
     assert [event["type"] for event in events].count("finish") == 1
+
+
+def test_live_model_waits_for_the_result_of_every_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    # given
+    requests: list[Any] = []
+    connect = FakeGemini.connect
+
+    def recorded_connect(model: FakeGemini, llm_request: LlmRequest) -> Any:
+        requests.append(llm_request)
+        return connect(model, llm_request)
+
+    monkeypatch.setattr(FakeGemini, "connect", recorded_connect)
+
+    # when
+    ask_live("こんにちは")
+
+    # then
+    (request,) = requests
+    behaviors = {
+        declaration.name: declaration.behavior
+        for tool in request.config.tools
+        for declaration in tool.function_declarations
+    }
+    assert behaviors == dict.fromkeys(
+        ("get_weather", "process_payment", "change_bgm", "get_location"), "BLOCKING"
+    )
