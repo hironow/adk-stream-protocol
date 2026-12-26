@@ -44,6 +44,7 @@ class SseEventStreamer:
         confirmation_tools: list[str],
         session: Session,
         sse_agent_runner: Runner | None = None,
+        message_id: str | None = None,
     ) -> None:
         """
         Initialize SSE event streamer.
@@ -53,11 +54,13 @@ class SseEventStreamer:
             confirmation_tools: List of tool names requiring confirmation
             session: ADK Session for frontend_delegate access
             sse_agent_runner: Runner instance for accessing session_service
+            message_id: ID of the message that the reply continues; None makes a new one
         """
         self._delegate = frontend_delegate
         self._confirmation_tools = confirmation_tools
         self._session = session
         self._ag_runner = sse_agent_runner
+        self._message_id = message_id
         # Track tool IDs currently in confirmation flow
         # Used to intercept and consume confirmation error FunctionResponses
         self._confirmation_in_progress: set[str] = set()
@@ -90,6 +93,7 @@ class SseEventStreamer:
 
         async for sse_event in stream_adk_to_ai_sdk(
             events_with_invocation_capture(),
+            message_id=self._message_id,
             mode="adk-sse",  # Chunk logger: distinguish from adk-bidi mode
         ):
             event_count += 1

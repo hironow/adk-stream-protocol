@@ -64,6 +64,7 @@ from adk_stream_protocol import (  # noqa: E402
 
 # Private imports (internal implementation details)
 from adk_stream_protocol.adk.session import clear_sessions, get_or_create_session  # noqa: E402
+from adk_stream_protocol.core.reply import continued_message_id  # noqa: E402
 from adk_stream_protocol.testing.chunk_logger import chunk_logger  # noqa: E402
 from adk_stream_protocol.tools.confirmation_service import (  # noqa: E402
     ConfirmationDelegate,
@@ -476,6 +477,7 @@ async def stream(  # noqa: C901, PLR0915
             confirmation_tools=SSE_CONFIRMATION_TOOLS,
             session=session,
             sse_agent_runner=sse_agent_runner,
+            message_id=continued_message_id(request.messages[-1].role, request.messages[-1].id),
         )
 
         # Stream events to client (handles conversion, confirmation, ID mapping)

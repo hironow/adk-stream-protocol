@@ -95,6 +95,14 @@ async function askForTheLocation() {
   return screen.findAllByTestId("tool-approve-button");
 }
 
+const cards = () =>
+  screen.getAllByTestId("tool-invocation-header").map((card) =>
+    [...card.children]
+      .map((child) => child.textContent)
+      .join(" ")
+      .trim(),
+  );
+
 describe("Location tool in the page", () => {
   const { getServer } = useMswServer();
   const { setDefaultHandler } = useMockWebSocket();
@@ -119,16 +127,7 @@ describe("Location tool in the page", () => {
           followUps.length > 3
             ? [{ type: "error", errorText: "The page sends for ever" }]
             : reply;
-        // As the server does: every SSE reply is a message of its own, a BIDI reply continues
-        return mode === "adk-sse"
-          ? [
-              {
-                type: "start" as const,
-                messageId: `reply-${followUps.length}`,
-              },
-              ...chunks,
-            ]
-          : chunks;
+        return [{ type: "start" as const, messageId: last?.id }, ...chunks];
       };
       getServer().use(
         http.post("http://localhost:8000/stream", async ({ request }) => {
@@ -164,6 +163,7 @@ describe("Location tool in the page", () => {
       // then
       expect(await screen.findByText("Thanks, got it.")).toBeInTheDocument();
       expect(followUps).toEqual([[approvedWithOutput(LOCATION)]]);
+      expect(cards()).toEqual(["get_location Completed"]);
     });
 
     it("sends the failure when the browser refuses the location", async () => {
@@ -183,6 +183,45 @@ describe("Location tool in the page", () => {
       expect(followUps).toEqual([
         [approvedWithOutput({ success: false, error: expect.any(String) })],
       ]);
+    });
+
+    it("shows the refused call as failed when the user denies it", async () => {
+      // given
+      const followUps = startBackend(
+        ["get_location"],
+        [
+          {
+            type: "tool-output-error",
+            toolCallId: "call-get_location",
+            errorText: "This tool call is rejected.",
+          },
+          ...TEXT_REPLY,
+        ],
+      );
+      render(<Chat mode={mode} />);
+
+      // when
+      await askForTheLocation();
+      fireEvent.click(screen.getByTestId("tool-deny-button"));
+
+      // then
+      expect(await screen.findByText("Thanks, got it.")).toBeInTheDocument();
+      expect(followUps).toEqual([
+        [
+          {
+            type: "tool-get_location",
+            toolCallId: "call-get_location",
+            state: "approval-responded",
+            input: {},
+            approval: {
+              id: "approval-get_location",
+              approved: false,
+              reason: expect.any(String),
+            },
+          },
+        ],
+      ]);
+      expect(cards()).toEqual(["get_location Failed"]);
     });
 
     it("sends the location once, although the backend answers nothing", async () => {
@@ -244,6 +283,10 @@ describe("Location tool in the page", () => {
             approval: approved("process_payment"),
           },
         ],
+      ]);
+      expect(cards()).toEqual([
+        "get_location Completed",
+        "process_payment Completed",
       ]);
     });
   });

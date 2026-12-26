@@ -87,6 +87,23 @@ def test_sse_mode_gives_the_model_what_the_page_found(output: Any, result: Any) 
     assert "get_location: " in spoken(events)
 
 
+def test_sse_mode_continues_the_message_that_holds_the_approval() -> None:
+    # given
+    client = TestClient(server.app)
+    question = user(QUESTION)
+    asked = post(client, question)
+    approval = answered_in_the_page(asked, {"get_location": LOCATION})
+
+    # when
+    reply = post(client, question, approval)
+    next_reply = post(client, question, approval, user("こんにちは"))
+
+    # then
+    message_ids = [events[0]["messageId"] for events in (asked, reply, next_reply)]
+    assert message_ids[1] == approval["id"]
+    assert len({question["id"], *message_ids}) == 4
+
+
 def test_sse_mode_runs_a_payment_next_to_the_location() -> None:
     # given
     client = TestClient(server.app)
