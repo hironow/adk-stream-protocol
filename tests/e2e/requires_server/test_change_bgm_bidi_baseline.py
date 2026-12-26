@@ -44,7 +44,6 @@ async def test_change_bgm_bidi_baseline(frontend_fixture_dir: Path):
     # Simulate frontend executing change_bgm tool (frontend-delegate pattern)
     actual_events = await send_bidi_request(
         messages=input_messages,
-        backend_url="ws://localhost:8000/live",
         frontend_delegate_tools={
             "change_bgm": {
                 "success": True,

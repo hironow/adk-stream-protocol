@@ -44,7 +44,6 @@ async def test_get_weather_bidi_baseline(frontend_fixture_dir: Path):
     # TODO: Implement send_bidi_request() in helpers.py
     actual_events = await send_bidi_request(
         messages=input_messages,
-        backend_url="ws://localhost:8000/live",
     )
 
     # Then: rawEvents should match expected (with normalization)

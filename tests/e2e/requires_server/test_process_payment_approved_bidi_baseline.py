@@ -25,6 +25,7 @@ import pytest
 import websockets
 
 from .helpers import (
+    bidi_url,
     compare_raw_events,
     load_frontend_fixture,
     receive_events_until_approval_request,
@@ -48,7 +49,7 @@ async def test_process_payment_approved_bidi_baseline(frontend_fixture_dir: Path
     timeout = 35.0  # Slightly longer than tool timeout (30s)
 
     async with websockets.connect(
-        "ws://localhost:8000/live",
+        bidi_url(),
         open_timeout=timeout,
         close_timeout=10.0,
     ) as websocket:

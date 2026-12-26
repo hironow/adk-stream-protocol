@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 import websockets
 
-from .helpers import save_frontend_fixture
+from .helpers import bidi_url, save_frontend_fixture
 
 
 @pytest.mark.asyncio
@@ -34,7 +34,7 @@ async def test_process_payment_timeout_bidi():
     timeout = 35.0  # Slightly longer than tool timeout (30s)
 
     async with websockets.connect(
-        "ws://localhost:8000/live",
+        bidi_url(),
         open_timeout=timeout,
         close_timeout=10.0,
     ) as websocket:

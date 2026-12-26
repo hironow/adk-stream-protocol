@@ -16,6 +16,7 @@ import pytest
 import websockets
 
 from .helpers import (
+    bidi_url,
     count_done_markers,
     receive_events_until_approval_request,
     save_frontend_fixture,
@@ -39,7 +40,7 @@ async def test_multiple_payments_deny_approve_bidi(frontend_fixture_dir: Path):
     timeout = 35.0
 
     async with websockets.connect(
-        "ws://localhost:8000/live",
+        bidi_url(),
         open_timeout=timeout,
         close_timeout=10.0,
     ) as websocket:

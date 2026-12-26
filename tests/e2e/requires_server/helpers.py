@@ -17,6 +17,20 @@ import httpx
 from loguru import logger
 
 
+def _backend_address() -> str:
+    return f"localhost:{os.environ.get('BACKEND_PORT', '8000')}"
+
+
+def sse_url() -> str:
+    """Address of the SSE endpoint. BACKEND_PORT chooses the server."""
+    return f"http://{_backend_address()}/stream"
+
+
+def bidi_url() -> str:
+    """Address of the BIDI endpoint. BACKEND_PORT chooses the server."""
+    return f"ws://{_backend_address()}/live"
+
+
 async def load_frontend_fixture(fixture_path: Path) -> dict[str, Any]:
     """Load frontend baseline fixture file.
 
@@ -358,7 +372,6 @@ def create_tool_result_message(
 
 async def send_bidi_request(
     messages: list[dict[str, Any]],
-    backend_url: str = "ws://localhost:8000/live",
     timeout: float = 30.0,
     frontend_delegate_tools: dict[str, dict[str, Any]] | None = None,
     confirmation_response: str | None = "approve",
@@ -369,7 +382,6 @@ async def send_bidi_request(
 
     Args:
         messages: Message history to send
-        backend_url: Backend WebSocket endpoint URL
         timeout: Timeout in seconds for WebSocket operations (default: 30.0)
         frontend_delegate_tools: Dict of tool names to mock outputs for frontend-executed tools.
                                  Example: {"change_bgm": {"success": True, "track": 1}}
@@ -392,7 +404,7 @@ async def send_bidi_request(
     try:
         # Connect with timeout configuration to prevent lingering connections
         websocket = await websockets.connect(
-            backend_url,
+            bidi_url(),
             open_timeout=timeout,
             close_timeout=10.0,
         )
@@ -1007,13 +1019,13 @@ async def run_backend_fixture_test(
     # When: Send request to backend
     if backend_url is None:
         backend_url = (
-            "http://localhost:8000/stream" if mode == "sse" else "ws://localhost:8000/live"
+            sse_url() if mode == "sse" else bidi_url()
         )
 
     if mode == "sse":
         actual_events = await send_sse_request(input_messages, backend_url)
     elif mode == "bidi":
-        actual_events = await send_bidi_request(input_messages, backend_url)
+        actual_events = await send_bidi_request(input_messages)
     else:
         return (False, f"Unknown mode: {mode}")
 
