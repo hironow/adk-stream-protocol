@@ -8,6 +8,9 @@ This module contains:
 """
 
 import os
+import sys
+from collections.abc import Mapping
+from pathlib import Path
 
 from google.adk.agents import Agent
 from google.adk.apps import App, ResumabilityConfig
@@ -22,11 +25,16 @@ from loguru import logger
 # Import tools with dual-mode compatibility
 # (package mode vs standalone mode for adk web)
 try:
+    from fake.gemini import FakeGemini
+
     from .ollama_llm import OllamaLlm
     from .tools import change_bgm, get_location, get_weather, process_payment
 except ImportError:
+    # adk web finds only the files in ags/; fake/ is at the root of the repository
+    sys.path.append(str(Path(__file__).parents[2]))
     from ollama_llm import OllamaLlm  # type: ignore[no-redef,import-not-found]
 
+    from fake.gemini import FakeGemini
     from tools import (  # type: ignore[no-redef,attr-defined]
         change_bgm,
         get_location,
@@ -73,15 +81,6 @@ AGENT_INSTRUCTION = (
 # ========== ADK Agent Setup ==========
 # Based on official ADK quickstart examples
 # https://google.github.io/adk-docs/get-started/quickstart/
-
-# Verify API key is set in environment
-# ADK reads GOOGLE_API_KEY (not GOOGLE_GENERATIVE_AI_API_KEY like AI SDK)
-API_KEY = os.getenv("GOOGLE_API_KEY")
-if not API_KEY:
-    logger.error("GOOGLE_API_KEY not found in environment! ADK will fail.")
-    logger.error("Note: ADK uses GOOGLE_API_KEY, while AI SDK uses GOOGLE_GENERATIVE_AI_API_KEY")
-else:
-    logger.info(f"ADK API key loaded: {API_KEY[:6]}...")
 
 # ========= SSE Tools Definition ==========
 # SSE mode uses ADK native confirmation (require_confirmation=True)
@@ -151,18 +150,44 @@ BIDI_TOOLS = [
 # https://ai.google.dev/gemini-api/docs/models
 
 
-def choose_sse_model(ollama_model: str | None, ollama_api_base: str | None) -> str | BaseLlm:
-    """The named model on an Ollama server, or Gemini when no Ollama model is named."""
-    if not ollama_model:
-        return SSE_MODEL
-    return OllamaLlm(model=ollama_model, api_base=ollama_api_base or "http://localhost:11434")
+def choose_models(environment: Mapping[str, str]) -> tuple[str | BaseLlm, str | BaseLlm]:
+    """The models for SSE mode and for BIDI mode, as ADK_MODEL_PROVIDER names them.
 
+    There is no default: nothing calls the paid API, or talks to the fake, by accident.
+    """
+    bidi_model = environment.get("ADK_BIDI_MODEL", BIDI_MODEL)
+    match environment.get("ADK_MODEL_PROVIDER"):
+        case "fake":
+            return FakeGemini(model=SSE_MODEL), FakeGemini(model=bidi_model)
+        case "gemini":
+            # ADK reads GOOGLE_API_KEY (not GOOGLE_GENERATIVE_AI_API_KEY like the AI SDK)
+            uses_vertexai = environment.get("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in {
+                "1",
+                "true",
+            }
+            if not (uses_vertexai or environment.get("GOOGLE_API_KEY")):
+                raise ValueError("ADK_MODEL_PROVIDER=gemini needs GOOGLE_API_KEY in .env.local")
+            return SSE_MODEL, bidi_model
+        case "ollama":
+            ollama = OllamaLlm(
+                model=environment.get("OLLAMA_MODEL") or "gemma4:12b",
+                api_base=environment.get("OLLAMA_API_BASE") or "http://localhost:11434",
+            )
+            return ollama, FakeGemini(model=bidi_model)  # Ollama has no Live API
+        case _:
+            raise ValueError(
+                "Set ADK_MODEL_PROVIDER in .env.local: fake (in memory, no cost), "
+                "gemini (calls the paid API), or ollama (SSE mode only)"
+            )
+
+
+sse_model, bidi_model = choose_models(os.environ)
+logger.info(f"SSE mode uses {sse_model!r}, BIDI mode uses {bidi_model!r}")
 
 # SSE Agent: Uses stable model for generateContent API (SSE streaming)
-# BIDI mode needs the Live API, so it always uses Gemini
 sse_agent = Agent(
     name="adk_assistant_agent_sse",
-    model=choose_sse_model(os.getenv("OLLAMA_MODEL"), os.getenv("OLLAMA_API_BASE")),
+    model=sse_model,
     description=AGENT_DESCRIPTION,
     instruction=AGENT_INSTRUCTION,
     tools=SSE_TOOLS,  # type: ignore[arg-type]
@@ -175,7 +200,6 @@ sse_agent = Agent(
 
 # BIDI Agent: Uses Live API model for bidirectional streaming
 # Model can be configured via ADK_BIDI_MODEL env var, defaults to native-audio model for audio support
-bidi_model = os.getenv("ADK_BIDI_MODEL", BIDI_MODEL)
 bidi_agent = Agent(
     name="adk_assistant_agent_bidi",
     model=bidi_model,

@@ -177,6 +177,7 @@ For running with ADK backend (SSE or BIDI modes):
 
 ```bash
 # .env.local
+ADK_MODEL_PROVIDER=gemini
 GOOGLE_API_KEY=your_api_key_here
 BACKEND_MODE=adk-sse
 NEXT_PUBLIC_BACKEND_MODE=adk-sse
@@ -186,6 +187,8 @@ NEXT_PUBLIC_ADK_BACKEND_URL=http://localhost:8000
 
 **Important Notes:**
 
+- `ADK_MODEL_PROVIDER` names the model: `fake` (in memory, no cost), `gemini` (the paid API), or `ollama`.
+  The backend does not start without it.
 - ADK modes use `GOOGLE_API_KEY` (NOT `GOOGLE_GENERATIVE_AI_API_KEY`)
 - Backend runs on port 8000 by default
 - Frontend runs on port 3000 by default

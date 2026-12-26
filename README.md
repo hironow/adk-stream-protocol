@@ -156,9 +156,14 @@ BACKEND_MODE=gemini
 NEXT_PUBLIC_BACKEND_MODE=gemini
 ```
 
-**For ADK SSE/BIDI:**
+**For ADK SSE/BIDI:** `ADK_MODEL_PROVIDER` names the model. The backend does not start without it.
+
+- `fake`: a small model in memory (`fake/gemini.py`). It needs no key and costs nothing.
+- `gemini`: the real Gemini. Every request costs money.
+- `ollama`: a model on an Ollama server (see below).
 
 ```env
+ADK_MODEL_PROVIDER=gemini
 GOOGLE_API_KEY=your_api_key_here
 BACKEND_MODE=adk-sse
 NEXT_PUBLIC_BACKEND_MODE=adk-sse
@@ -166,9 +171,10 @@ ADK_BACKEND_URL=http://localhost:8000
 NEXT_PUBLIC_ADK_BACKEND_URL=http://localhost:8000
 ```
 
-**For ADK SSE with a model on an Ollama server instead of Gemini** (it must support tools):
+**For ADK SSE with a model on an Ollama server** (it must support tools; ADK BIDI uses the fake):
 
 ```env
+ADK_MODEL_PROVIDER=ollama
 OLLAMA_MODEL=gemma4:12b
 OLLAMA_API_BASE=http://localhost:11434
 ```

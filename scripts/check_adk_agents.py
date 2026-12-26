@@ -13,6 +13,7 @@ Exit codes:
     1 - One or more agents failed to load
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -60,6 +61,9 @@ def main() -> int:
     print("ADK Agent Load Checker")
     print("=" * 50)
     print()
+
+    # Loading an agent needs a chosen model, but does not call it
+    os.environ.setdefault("ADK_MODEL_PROVIDER", "fake")
 
     # Setup sys.path to simulate adk web
     setup_sys_path()

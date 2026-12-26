@@ -21,6 +21,10 @@ from dotenv import load_dotenv
 # This ensures consistency across all test frameworks
 load_dotenv(".env.local")
 
+# No test calls the paid API through the agents of this app, whatever .env.local says
+os.environ["ADK_MODEL_PROVIDER"] = "fake"
+os.environ.pop("ADK_BIDI_MODEL", None)
+
 
 from adk_stream_protocol import FrontendToolDelegate  # noqa: E402
 from adk_stream_protocol.protocol.id_mapper import IDMapper  # noqa: E402

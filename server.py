@@ -588,7 +588,8 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
     # Native audio models require AUDIO modality with transcription config
     # Half-cascade models use TEXT modality for faster performance
 
-    model_name = bidi_agent.model
+    model = bidi_agent.model
+    model_name = model if isinstance(model, str) else model.model
     if "native-audio" in model_name:
         logger.info(
             f"[BIDI] Detected native-audio model: {model_name}, using AUDIO modality with transcription"
@@ -663,17 +664,12 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
     session.state["bidi_event_receiver"] = bidi_event_receiver
     logger.info("[BIDI] BidiEventReceiver created (upstream: WebSocket → ADK)")
 
-    # Convert model to string if needed (bidi_agent.model is str | BaseLlm)
-    agent_model_str = (
-        bidi_agent.model if isinstance(bidi_agent.model, str) else str(bidi_agent.model)
-    )
-
     # Create BidiEventSender for downstream (ADK → WebSocket)
     bidi_event_sender = BidiEventSender(
         websocket=websocket,
         frontend_delegate=frontend_delegate,
         session=session,
-        agent_model=agent_model_str,  # Pass agent model for modelVersion fallback
+        agent_model=model_name,  # Pass agent model for modelVersion fallback
         confirmation_tools=["process_payment", "get_location"],  # Tools requiring user approval
     )
     logger.info("[BIDI] BidiEventSender created (downstream: ADK → WebSocket)")

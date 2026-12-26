@@ -12,6 +12,7 @@ from typing import Any
 import aiohttp
 from google.adk.models import BaseLlm, LlmRequest, LlmResponse
 from google.genai import types
+from pydantic import Field
 
 
 _FINISH_REASONS = {"stop": types.FinishReason.STOP, "length": types.FinishReason.MAX_TOKENS}
@@ -24,7 +25,7 @@ class OllamaLlm(BaseLlm):
     Sampling settings and output schemas of the agent are not passed on: no agent here has any.
     """
 
-    api_base: str
+    api_base: str = Field(repr=False)  # it can hold a password
     # As long as for Gemini. It includes the time that Ollama needs to load the model.
     timeout_seconds: float = 300
 
