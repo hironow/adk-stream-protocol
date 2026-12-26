@@ -1,4 +1,4 @@
-import { useToolExecutors } from "@/lib/hooks/use-tool-executors";
+import { toolOutput, useToolExecutors } from "@/lib/hooks/use-tool-executors";
 import { extractToolName } from "@/lib/tool-utils";
 
 /**
@@ -173,9 +173,7 @@ export function ToolInvocationComponent({
                     addToolOutput?.({
                       tool: toolName,
                       toolCallId: toolInvocation.toolCallId,
-                      output: result.success
-                        ? result.output
-                        : { success: false, error: result.error },
+                      output: toolOutput(result),
                     });
                   }
                 }}

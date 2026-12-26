@@ -22,6 +22,13 @@ export interface ToolExecutorResult {
   error?: string;
 }
 
+/** What the backend gets as the result of the tool */
+export function toolOutput(result: ToolExecutorResult): unknown {
+  return result.success
+    ? result.output
+    : { success: false, error: result.error };
+}
+
 export interface ToolExecutorDependencies {
   bgmChannel?: {
     currentTrack: number;
