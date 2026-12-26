@@ -146,12 +146,6 @@ if chunk_info["enabled"]:
     logger.info(f"Chunk Logger: session_id={chunk_info['session_id']}")
     logger.info(f"Chunk Logger: output_path={chunk_info['output_path']}")
 
-# Explicitly ensure API key is in os.environ for Google GenAI SDK
-if not os.getenv("GOOGLE_GENERATIVE_AI_API_KEY"):
-    # Try loading again with override
-    load_dotenv(".env.local", override=True)
-
-
 # Check if using Vertex AI (session_resumption is only supported on Vertex AI)
 use_vertexai = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "0") == "1"
 
