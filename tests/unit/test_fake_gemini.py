@@ -152,6 +152,18 @@ async def test_live_model_asks_for_one_tool_at_a_time_and_waits_for_the_result()
         assert turn[-1].turn_complete
 
 
+async def test_live_model_never_gives_the_id_of_a_call_in_an_older_connection() -> None:
+    # when
+    call_ids = []
+    for _ in range(2):
+        async with FakeGemini(model="gemini-test").connect(LlmRequest()) as connection:
+            await connection.send_content(user("東京の天気を教えて"))
+            call_ids.append((await receive_call(connection)).id)
+
+    # then
+    assert call_ids[0] != call_ids[1]
+
+
 async def test_new_live_model_asks_for_all_tools_at_once_and_waits_for_every_result() -> None:
     async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
         # when

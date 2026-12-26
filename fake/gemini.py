@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import json
 import re
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
 
@@ -66,7 +67,6 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._open_calls: list[types.FunctionCall] = []
         self._results: list[types.FunctionResponse] = []
         self._awaited_results = 0
-        self._call_count = 0
 
     async def send_history(self, history: list[types.Content]) -> None:
         if history and history[-1].role == "user":
@@ -108,9 +108,8 @@ class _FakeLiveConnection(BaseLlmConnection):
 
     def _call_next_tool(self) -> None:
         call = self._open_calls.pop(0)
-        self._call_count += 1
         self._awaited_results += 1
-        call.id = f"function-call-{self._call_count}"
+        call.id = f"function-call-{uuid.uuid4().int}"
         thought = types.Part(text=f"Calling {call.name}", thought=True)
         self._send(content=_model_content(thought), partial=True)
         self._send(content=_model_content(types.Part(function_call=call)))
