@@ -1,0 +1,91 @@
+# The decisions the shell makes itself, each with its reason (just core-shell-gate).
+# file<TAB>function<TAB>expression<TAB>kind<TAB>reason. A business rule belongs in the core instead.
+adk_stream_protocol/tools/approval_queue.py	submit_approval	approved	branch	log: only picks which line is logged; is_approved made the decision
+adk_stream_protocol/tools/approval_queue.py	submit_approval	tool_call_id in self._approval_events	branch	asyncio: wakes the tool if it already waits (#54: a verdict that comes first is stored, but nobody reads it and the tool times out)
+adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	not approved	branch	acts on is_approved's answer, which the caller passes in as a parameter
+adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	tool_name == "get_location"	branch	dispatch: maps the approved tool's name to the function with its side effect
+adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	tool_name == "get_location"	nesting	dispatch: maps the approved tool's name to the function with its side effect
+adk_stream_protocol/transport/bidi_event_receiver.py	_execute_legacy_tool	tool_name == "process_payment"	branch	dispatch: maps the approved tool's name to the function with its side effect
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_chunk_event	chunk_base64	branch	wire format: an audio_chunk event without data has nothing to decode
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_control_event	action == "start"	branch	log: the audio itself comes in audio_chunk events, so start only writes a log line
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_control_event	action == "stop"	branch	log: the audio itself comes in audio_chunk events, so stop only writes a log line
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_control_event	action == "stop"	nesting	log: the audio itself comes in audio_chunk events, so stop only writes a log line
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_blocking_mode_approval	approval_queue is None	branch	type narrowing: the caller already saw the queue in the same session state
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_blocking_mode_approval	not original_tool_call_id	branch	lookup: a confirmation ID that is not in the mapping (never issued, or already answered) is logged and dropped
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_blocking_mode_approval	original_tool_call_id in pending_calls	branch	cleanup: a call that is already gone needs no delete
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_confirmation_approval	self._session.state.get("approval_queue")	branch	wiring: the queue in the session state selects blocking mode, where the tool asks for the verdict; without it the server runs the tool after the verdict (#54: the receiver always creates the queue)
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.id and response_data is not None	branch	wire format: ADK types both fields as optional, and a confirmation without them names no call
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.id and response_data is not None	nesting	wire format: ADK types both fields as optional, and a confirmation without them names no call
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	branch	routing: ADK does not know this tool name, so this part goes to the approval handler (#54: next to another result it still gets into the session history)
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	nesting	routing: ADK does not know this tool name, so this part goes to the approval handler (#54: next to another result it still gets into the session history)
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	hasattr(part, "function_response") and part.function_response	branch	ADK format: a Part holds one of several payloads; the others are not for this handler
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	hasattr(part, "function_response") and part.function_response	nesting	ADK format: a Part holds one of several payloads; the others are not for this handler
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	response_data is not None	branch	wire format: ADK types the response as optional
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	response_data is not None	branch	wire format: ADK types the response as optional
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	text_content.parts or []	branch	ADK format: Content.parts is optional
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	tool_call_id and response_data is not None	branch	wire format: without an ID or a response there is no waiting call to resolve; the gap is logged
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	tool_call_id and response_data is not None	nesting	wire format: without an ID or a response there is no waiting call to resolve; the gap is logged
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_legacy_mode_approval	confirmation_id not in confirmation_id_mapping	branch	lookup: a confirmation ID that is not in the mapping (never issued, or already answered) is logged and dropped
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_legacy_mode_approval	tool_call_id not in pending_calls	branch	lookup: a call that is no longer pending is logged and not run a second time
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	has_function_response	branch	routing: function responses and other content have different handlers; the converter never puts both in one Content
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	has_function_response	nesting	routing: function responses and other content have different handlers; the converter never puts both in one Content
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	hasattr(part, "function_response") and part.function_response	branch	ADK format: a Part holds one of several payloads; this looks for the FunctionResponse
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	messages	branch	wire format: an event without messages has no history to sync
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	not queue_operation_performed	branch	log: reports an event that reached no queue
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content	branch	the converter returns None without a text or tool part; images were sent above
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content is not None	branch	log: a field of the report about an event that reached no queue
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content.parts or []	branch	ADK format: Content.parts is optional
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content.parts or []	branch	ADK format: Content.parts is optional
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_tool_result_event	tool_call_id and result	branch	moves to the core in #54: it also drops an empty result, and then the tool waits until its timeout
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type != "ping"	branch	log: pings come too often to be logged
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_chunk"	branch	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_chunk"	nesting	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_control"	branch	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_control"	nesting	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "interrupt"	branch	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "interrupt"	nesting	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "message"	branch	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "ping"	branch	routing: the WebSocket layer answers pings, so this keeps them out of the unknown-event warning
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "ping"	nesting	routing: the WebSocket layer answers pings, so this keeps them out of the unknown-event warning
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "tool_result"	branch	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "tool_result"	nesting	routing: maps the event type of the WebSocket protocol to its handler
+adk_stream_protocol/transport/bidi_event_sender.py	__init__	confirmation_tools or []	branch	default of an optional constructor argument
+adk_stream_protocol/transport/bidi_event_sender.py	_events_with_invocation_capture	self._current_invocation_id is None	branch	log: only the first event's invocation ID is kept and logged
+adk_stream_protocol/transport/bidi_event_sender.py	_events_with_invocation_capture	self._current_invocation_id is None and hasattr(event, "invocation_id")	branch	log: only the first event's invocation ID is kept and logged
+adk_stream_protocol/transport/bidi_event_sender.py	_events_with_invocation_capture	self._current_invocation_id is None and hasattr(event, "invocation_id")	nesting	log: only the first event's invocation ID is kept and logged
+adk_stream_protocol/transport/bidi_event_sender.py	_handle_confirmation_if_needed	_parse_sse_event_data(sse_event)	switch	an event that cannot be parsed has no tool call to decide about, so it is sent as it is
+adk_stream_protocol/transport/bidi_event_sender.py	_handle_confirmation_if_needed	not sse_event.startswith("data:")	branch	SSE format: only data lines carry an event
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	"Audio" in event_type	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	"Audio" in event_type or "Pcm" in event_type	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	"Pcm" in event_type	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	event_type in ["TurnComplete", "ToolOutputAvailable"]	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	has_tool_content or event_type in ["TurnComplete", "ToolOutputAvailable"]	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	hasattr(event, "content") and event.content	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	hasattr(part, "function_call") and part.function_call	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	hasattr(part, "function_call") and part.function_call	nesting	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	hasattr(part, "function_response") and part.function_response	branch	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_adk_event	hasattr(part, "function_response") and part.function_response	nesting	log: picks which ADK events are logged; every event is forwarded
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	"DONE" in sse_event	branch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	_parse_sse_event_data(sse_event)	switch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in ["finish", "start"]	branch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in ["finish", "start"]	nesting	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in [\n                    "tool-input-start",\n                    "tool-input-available",\n                    "tool-output-available",\n                ]	branch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in [\n                    "tool-input-start",\n                    "tool-input-available",\n                    "tool-output-available",\n                ]	nesting	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	not sse_event.startswith("data:")	branch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	not sse_event.startswith("data:") or "DONE" in sse_event	branch	log: picks which converted events are logged; approval_step decides what is sent
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	"DONE" == sse_event.strip()[5:].strip()	branch	never true, #54 removes it: the marker is [DONE], which cannot be parsed and is sent below as it is
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	"DONE" == sse_event.strip()[5:].strip()	nesting	never true, #54 removes it: the marker is [DONE], which cannot be parsed and is sent below as it is
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	_parse_sse_event_data(sse_event)	nesting	an event that cannot be parsed has no ID to register, and is sent as it is
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	_parse_sse_event_data(sse_event)	switch	an event that cannot be parsed has no ID to register, and is sent as it is
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	event_type == "tool-input-available"	branch	ID registration: a call is registered when its input is complete, not already at tool-input-start
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	event_type == "tool-input-available"	nesting	ID registration: a call is registered when its input is complete, not already at tool-input-start
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	result	nesting	log: writes the line about the registration, which cannot fail (set_function_call_id always returns Ok)
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	result	switch	log: writes the line about the registration, which cannot fail (set_function_call_id always returns Ok)
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	sse_event.startswith("data:")	branch	SSE format: only data lines carry an event
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	tool_name and tool_call_id	branch	ID registration: both fields come from JSON and may be missing
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	tool_name and tool_call_id and self._delegate	branch	ID registration: the JSON may lack either field; the delegate is a required argument, so its check never decides (#54 removes it)
+adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	tool_name and tool_call_id and self._delegate	nesting	ID registration: the JSON may lack either field; the delegate is a required argument, so its check never decides (#54 removes it)
+adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	branch	acts on approval_step's answer, which _handle_confirmation_if_needed returns
+adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	nesting	acts on approval_step's answer, which _handle_confirmation_if_needed returns
+adk_stream_protocol/transport/bidi_event_sender.py	send_events	sse_event.strip() == "data: [DONE]"	branch	log: marks the end of a turn in the log
+adk_stream_protocol/transport/bidi_event_sender.py	send_events	sse_event.strip() == "data: [DONE]"	nesting	log: marks the end of a turn in the log

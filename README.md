@@ -125,6 +125,7 @@ This project demonstrates the integration between:
 - Python 3.13+
 - Node.js 18+
 - bun, uv, just
+- Go 1.21+ (runs the core/shell and mutation gates; it downloads the version they need)
 
 ### Installation
 

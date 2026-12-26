@@ -1,0 +1,3 @@
+# The decisions the shell makes itself, each with its reason (just core-shell-gate).
+# file<TAB>function<TAB>expression<TAB>kind<TAB>reason. A business rule belongs in the core instead.
+components/rate-limit-error.tsx	RateLimitError	retryAfter && (\n            <p\n              data-testid="rate-limit-error-retry-after"\n              style={{\n                margin: 0,\n                marginBottom: "1rem",\n                fontSize: "0.875rem",\n                fontWeight: 500,\n              }}\n            >\n              Retry after: {retryAfter} seconds\n            </p>\n          )	branch	view: shows the line when getRetryAfter found a time (#54: for 0 seconds it shows a bare 0)

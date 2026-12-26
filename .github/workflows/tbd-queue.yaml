@@ -30,23 +30,27 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install uv, just and bun
+      - name: Install uv, just, bun and Go
         env:
           UV_VERSION: 0.14.0
           UV_SHA256: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
           JUST_VERSION: 1.60.0
           BUN_VERSION: 1.5.0
           BUN_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+          GO_VERSION: 1.27.5
+          GO_SHA256: 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL -o uv.tar.gz "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz"
           curl -fsSL -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
-          printf '%s  %s\n' "$UV_SHA256" uv.tar.gz "$BUN_SHA256" bun.zip | sha256sum -c -
+          curl -fsSL -o go.tar.gz "https://go.dev/dl/go$GO_VERSION.linux-amd64.tar.gz"
+          printf '%s  %s\n' "$UV_SHA256" uv.tar.gz "$BUN_SHA256" bun.zip "$GO_SHA256" go.tar.gz | sha256sum -c -
           mkdir -p "$HOME/.local/bin"
           tar xzf uv.tar.gz --strip-components=1 -C "$HOME/.local/bin"
           unzip -jq bun.zip -d "$HOME/.local/bin"
           ln -sf bun "$HOME/.local/bin/bunx"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          tar xzf go.tar.gz -C "$HOME/.local"
+          printf '%s\n' "$HOME/.local/bin" "$HOME/.local/go/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/uv" tool install "rust-just==$JUST_VERSION"
       - name: Install dependencies
         run: |
@@ -55,6 +59,15 @@ jobs:
       - name: Build
         id: build
         run: bash .tbd/bin/tbd build verify
+      # Not required yet: these steps measure the time on the CI machine first (#55)
+      - name: Measure the mutation sweep (Python)
+        continue-on-error: true
+        timeout-minutes: 4
+        run: just mutation-sweep-py
+      - name: Measure the mutation sweep (TypeScript)
+        continue-on-error: true
+        timeout-minutes: 4
+        run: just mutation-sweep-ts
 
   # An approval re-runs this job and the ones after it, not the build.
   tbd-verify:

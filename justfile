@@ -10,6 +10,11 @@ help:
 MARKDOWNLINT := "bun x markdownlint-cli2"
 PDOC := "uv run pdoc"
 
+# Go checks the downloads of these pinned versions against its checksum database
+GATE_VERSION := "v0.0.0-20261226025911-9ea6d526a524"
+CORE_SHELL_GATE := "go run github.com/hironow/skills/core-shell-gate/assets/core-shell-gate@" + GATE_VERSION
+MUTATION_SWEEP := "go run github.com/hironow/skills/mutation-sweep/assets/mutation-sweep@" + GATE_VERSION
+
 
 # Install all dependencies (both Python and Node.js)
 [group("setup")]
@@ -59,19 +64,55 @@ lint: lint-py lint-ts
 
 # Run all checks (lint + typecheck + agents)
 [group("code")]
-check: check-py check-ts md-lint check-agents
+check: core-shell-gate check-py check-ts md-lint check-agents
     @echo "All checks passed."
 
 # Run every offline check at once, without fixing files (no server, no Gemini API call)
 [group("code")]
-[parallel]
-verify: verify-ruff verify-mypy verify-pytest verify-biome verify-tsc verify-vitest verify-markdown verify-agents
+verify: core-shell-gate verify-parallel
     @echo "Verified."
 
 # Run the commit queue's gate: verify, then the production build (rewrites next-env.d.ts)
 [group("code")]
 ci: verify
     bun run build
+
+# Check that the core stays pure, and that every decision in its shell has a reason in shell-decisions.txt
+[group("code")]
+core-shell-gate:
+    {{CORE_SHELL_GATE}} -lang python -module . \
+        -core adk_stream_protocol/core \
+        -shell adk_stream_protocol/transport/bidi_event_sender.py \
+        -shell adk_stream_protocol/transport/bidi_event_receiver.py \
+        -shell adk_stream_protocol/tools/approval_queue.py \
+        -decisions adk_stream_protocol/shell-decisions.txt
+    {{CORE_SHELL_GATE}} -lang ts -module . \
+        -core lib/core \
+        -shell lib/send-automatically-when.ts \
+        -shell lib/bidi/send-automatically-when.ts \
+        -shell lib/sse/send-automatically-when.ts \
+        -shell components/rate-limit-error.tsx \
+        -decisions lib/shell-decisions.txt
+
+# Flip each condition of the core, and fail when no test notices
+[group("code")]
+mutation-sweep: mutation-sweep-py mutation-sweep-ts
+
+[private]
+mutation-sweep-py:
+    GOOGLE_API_KEY= PYTEST_ADDOPTS='-n 0' {{MUTATION_SWEEP}} -lang python -uv "$(command -v uv)" -module . \
+        -package ./adk_stream_protocol/core -tests ./tests/unit/test_approval_core.py \
+        -survivors adk_stream_protocol/core/mutation-survivors.txt -workers 4
+
+[private]
+mutation-sweep-ts:
+    {{MUTATION_SWEEP}} -lang ts -bun "$(command -v bun)" -module . \
+        -package ./lib/core -tests ./lib/tests/unit/core \
+        -survivors lib/core/mutation-survivors.txt -workers 4
+
+[private]
+[parallel]
+verify-parallel: verify-ruff verify-mypy verify-pytest verify-biome verify-tsc verify-vitest verify-markdown verify-agents
 
 [private]
 verify-ruff:

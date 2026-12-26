@@ -7,4 +7,6 @@ This repository uses trunk-based development without pull requests: follow the `
 
 Run the offline checks yourself with `just verify` (no server, no Gemini API call). Do not start the server or run the tests that need it (`just test-py-e2e`, `just test-browser`): give the user instructions instead, and the user will provide the server logs and test results. Ask before running anything that costs money, such as tests that call the Gemini API.
 
+Put a business rule into the pure core (`adk_stream_protocol/core/`, `lib/core/`), with its test first. `just core-shell-gate` fails when a shell file it covers makes a decision that `shell-decisions.txt` does not explain. `just mutation-sweep` fails when no test notices a flipped condition in the core.
+
 The logs/ directory contains logs generated during server startup, while the chunk_logs/ directory contains logs related to chunk processing. The folder names are determined based on environment variables. Please refer to them for more information.
