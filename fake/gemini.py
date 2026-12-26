@@ -1,0 +1,161 @@
+"""A Gemini that runs in memory: no network, no cost, and the same answer every time.
+
+It finds the tools to call with a few rules on the text of the request, and answers
+in the order of events that the real Gemini uses (see fixtures/frontend/).
+"""
+
+import asyncio
+import contextlib
+import json
+import re
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
+
+from google.adk.models import BaseLlm, LlmRequest, LlmResponse
+from google.adk.models.base_llm_connection import BaseLlmConnection
+from google.genai import types
+
+
+_PLACES = {"東京": "Tokyo", "サンフランシスコ": "San Francisco", "パリ": "Paris"}
+_NAME = r"(?P<name>[A-Za-z]+|[一-龥]+|[ァ-ヶー]+)"
+_PAYMENTS = [
+    rf"{_NAME}(?:さん)?に(?P<amount>\d+)ドル",
+    rf"(?P<amount>\d+)ドルを{_NAME}(?:さん)?に",
+    rf"\$(?P<amount>\d+) to {_NAME}",
+]
+
+
+class FakeGemini(BaseLlm):
+    """Stands in for the Gemini model with the name `model`, and reports that name as its own."""
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        """Ask for all tools at once, and answer with a text when the results are there."""
+        contents = llm_request.contents
+        asked = max((i for i, content in enumerate(contents) if _user_text(content)), default=0)
+        turn = contents[asked:]
+        results = [result for content in turn for result in _results(content)]
+        calls = [] if results else _requested_calls("".join(map(_user_text, turn)))
+        parts = [types.Part(function_call=call) for call in calls]
+        yield LlmResponse(
+            content=_model_content(*parts or [types.Part(text=_answer(results))]),
+            finish_reason=types.FinishReason.STOP,
+            usage_metadata=_no_usage(),
+            model_version=self.model,
+        )
+
+    @contextlib.asynccontextmanager
+    async def connect(  # type: ignore[override]  # ADK 1 leaves the context manager out of the type
+        self, llm_request: LlmRequest
+    ) -> AsyncIterator[BaseLlmConnection]:
+        """Open a live conversation."""
+        yield _FakeLiveConnection(self.model)
+
+
+class _FakeLiveConnection(BaseLlmConnection):
+    """Asks for one tool, waits for its result, and only then goes on, as the Live API does."""
+
+    def __init__(self, model: str) -> None:
+        self._model = model
+        self._responses: asyncio.Queue[LlmResponse] = asyncio.Queue()
+        self._open_calls: list[types.FunctionCall] = []
+        self._results: list[types.FunctionResponse] = []
+        self._call_count = 0
+
+    async def send_history(self, history: list[types.Content]) -> None:
+        if history and history[-1].role == "user":
+            await self.send_content(history[-1])
+
+    async def send_content(self, content: types.Content) -> None:
+        if text := _user_text(content):
+            self._open_calls = _requested_calls(text)
+            self._results = []
+        self._results += _results(content)
+        if self._open_calls:
+            self._call_next_tool()
+        else:
+            self._speak(_answer(self._results))
+
+    async def send_realtime(self, blob: types.Blob) -> None:
+        """Take audio and images without an answer: the fake neither hears nor sees."""
+
+    async def send_context_update(
+        self, *, system_instruction: Any = None, tools: Any = None
+    ) -> None:
+        """Take a changed context: the rules of the fake do not depend on it."""
+
+    async def receive(self) -> AsyncGenerator[LlmResponse]:
+        while True:
+            response = await self._responses.get()
+            yield response
+            if response.turn_complete:
+                return
+
+    async def close(self) -> None:
+        pass
+
+    def _call_next_tool(self) -> None:
+        call = self._open_calls.pop(0)
+        self._call_count += 1
+        call.id = f"function-call-{self._call_count}"
+        thought = types.Part(text=f"Calling {call.name}", thought=True)
+        self._send(content=_model_content(thought), partial=True)
+        self._send(content=_model_content(types.Part(function_call=call)))
+
+    def _speak(self, text: str) -> None:
+        silence = types.Blob(data=bytes(4800), mime_type="audio/pcm;rate=24000")
+        self._send(content=_model_content(types.Part(inline_data=silence)))
+        for finished in (False, True):
+            said = types.Transcription(text=text, finished=finished)
+            self._send(output_transcription=said, partial=not finished)
+        self._send(usage_metadata=_no_usage())
+        self._send(turn_complete=True)
+
+    def _send(self, **response: Any) -> None:
+        self._responses.put_nowait(LlmResponse(model_version=self._model, **response))
+
+
+def _requested_calls(text: str) -> list[types.FunctionCall]:
+    calls: list[tuple[str, dict[str, Any]]] = []
+    if re.search(r"天気|weather", text, re.IGNORECASE):
+        places = [en for ja, en in _PLACES.items() if ja in text or en in text]
+        calls += [("get_weather", {"location": place}) for place in places or ["Tokyo"]]
+    for payment in _PAYMENTS:
+        calls += [
+            (
+                "process_payment",
+                {"amount": int(found["amount"]), "recipient": found["name"], "currency": "USD"},
+            )
+            for found in re.finditer(payment, text)
+        ]
+    if track := re.search(r"(?:トラック|track )(\d+)", text, re.IGNORECASE):
+        calls.append(("change_bgm", {"track": int(track[1])}))
+    if re.search(r"現在地|my location|where am I", text, re.IGNORECASE):
+        calls.append(("get_location", {}))
+    return [types.FunctionCall(name=name, args=args) for name, args in calls]
+
+
+def _answer(results: list[types.FunctionResponse]) -> str:
+    return "偽モデルの応答です。" + " ".join(
+        f"{result.name}: {json.dumps(result.response, ensure_ascii=False, default=str)}"
+        for result in results
+    )
+
+
+def _user_text(content: types.Content) -> str:
+    return "".join(part.text or "" for part in content.parts or [] if content.role == "user")
+
+
+def _results(content: types.Content) -> list[types.FunctionResponse]:
+    return [part.function_response for part in content.parts or [] if part.function_response]
+
+
+def _model_content(*parts: types.Part) -> types.Content:
+    return types.Content(role="model", parts=list(parts))
+
+
+def _no_usage() -> types.GenerateContentResponseUsageMetadata:
+    return types.GenerateContentResponseUsageMetadata(
+        prompt_token_count=0, candidates_token_count=0, total_token_count=0
+    )

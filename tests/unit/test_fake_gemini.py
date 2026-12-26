@@ -1,0 +1,162 @@
+"""The fake Gemini answers the requests of this app in the order in which the real one does."""
+
+import asyncio
+from typing import Any
+
+import pytest
+from google.adk.models import LlmRequest, LlmResponse
+from google.adk.models.base_llm_connection import BaseLlmConnection
+from google.genai import types
+
+from fake.gemini import FakeGemini
+
+
+def user(text: str) -> types.Content:
+    return types.Content(role="user", parts=[types.Part(text=text)])
+
+
+def result(name: str, **response: Any) -> types.Content:
+    part = types.Part(function_response=types.FunctionResponse(name=name, response=response))
+    return types.Content(role="user", parts=[part])
+
+
+async def answer(*contents: types.Content) -> types.Content:
+    """The answer in SSE mode."""
+    request = LlmRequest(contents=list(contents))
+    (response,) = [
+        response
+        async for response in FakeGemini(model="gemini-test").generate_content_async(request)
+    ]
+    assert response.content is not None
+    return response.content
+
+
+def calls(content: types.Content | None) -> list[tuple[str | None, dict[str, Any] | None]]:
+    parts = content.parts or [] if content else []
+    return [
+        (part.function_call.name, part.function_call.args) for part in parts if part.function_call
+    ]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("東京の天気を教えて", [("get_weather", {"location": "Tokyo"})]),
+        ("What is the weather in Paris?", [("get_weather", {"location": "Paris"})]),
+        ("トラック1に変更して", [("change_bgm", {"track": 1})]),
+        ("現在地を教えて", [("get_location", {})]),
+        (
+            "Aliceに30ドル、Bobに40ドル送金してください",
+            [
+                ("process_payment", {"amount": 30, "recipient": "Alice", "currency": "USD"}),
+                ("process_payment", {"amount": 40, "recipient": "Bob", "currency": "USD"}),
+            ],
+        ),
+        (
+            "次郎さんに200ドル送金してください",
+            [("process_payment", {"amount": 200, "recipient": "次郎", "currency": "USD"})],
+        ),
+        (
+            "100ドルをAliceに送金して",
+            [("process_payment", {"amount": 100, "recipient": "Alice", "currency": "USD"})],
+        ),
+        (
+            "Process a payment of $100 to Alice",
+            [("process_payment", {"amount": 100, "recipient": "Alice", "currency": "USD"})],
+        ),
+    ],
+)
+async def test_sse_answer_calls_the_tools_that_the_user_asked_for(
+    text: str, expected: list[tuple[str, dict[str, Any]]]
+) -> None:
+    assert calls(await answer(user(text))) == expected
+
+
+async def test_sse_answer_after_the_tools_reports_their_results() -> None:
+    request = user("トラック1に変更して")
+
+    content = await answer(request, await answer(request), result("change_bgm", success=True))
+
+    (part,) = content.parts or []
+    assert part.text == '偽モデルの応答です。change_bgm: {"success": true}'
+
+
+async def test_next_request_starts_from_the_new_message() -> None:
+    first = user("トラック1に変更して")
+    history = [first, await answer(first), result("change_bgm", success=True)]
+
+    content = await answer(*history, user("現在地を教えて"))
+
+    assert calls(content) == [("get_location", {})]
+
+
+async def test_request_without_a_tool_gets_a_text() -> None:
+    (part,) = (await answer(user("こんにちは"))).parts or []
+
+    assert part.text == "偽モデルの応答です。"
+
+
+async def receive_turn(connection: BaseLlmConnection) -> list[LlmResponse]:
+    return [response async for response in connection.receive()]
+
+
+async def receive_call(connection: BaseLlmConnection) -> types.FunctionCall:
+    async for response in connection.receive():
+        for part in (response.content.parts or []) if response.content else []:
+            if part.function_call:
+                return part.function_call
+    raise AssertionError("The turn ended without a tool call")
+
+
+async def test_live_model_asks_for_one_tool_at_a_time_and_waits_for_the_result() -> None:
+    async with FakeGemini(model="gemini-test").connect(LlmRequest()) as connection:
+        # when
+        await connection.send_content(user("Aliceに30ドル、Bobに40ドル送金してください"))
+
+        # then
+        alice = await receive_call(connection)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(receive_call(connection), 0.05)
+
+        # when
+        await connection.send_content(result("process_payment", success=True))
+
+        # then
+        bob = await receive_call(connection)
+        assert [call.args and call.args["recipient"] for call in (alice, bob)] == ["Alice", "Bob"]
+        assert alice.id != bob.id
+
+        # when
+        await connection.send_content(result("process_payment", error="denied"))
+
+        # then
+        turn = await receive_turn(connection)
+        spoken = [
+            response.output_transcription for response in turn if response.output_transcription
+        ]
+        assert [transcription.finished for transcription in spoken] == [False, True]
+        assert spoken[-1].text == (
+            '偽モデルの応答です。process_payment: {"success": true}'
+            ' process_payment: {"error": "denied"}'
+        )
+        assert turn[-1].turn_complete
+
+
+async def test_live_model_thinks_before_a_call_and_speaks_its_answer() -> None:
+    async with FakeGemini(model="gemini-test").connect(LlmRequest()) as connection:
+        await connection.send_content(user("東京の天気を教えて"))
+        first = await anext(aiter(connection.receive()))
+        await receive_call(connection)
+        await connection.send_content(result("get_weather", condition="Cloudy"))
+        turn = await receive_turn(connection)
+
+    assert first.content is not None
+    assert [part.thought for part in first.content.parts or []] == [True]
+    audio = [
+        part.inline_data
+        for response in turn
+        if response.content
+        for part in response.content.parts or []
+        if part.inline_data
+    ]
+    assert [blob.mime_type for blob in audio] == ["audio/pcm;rate=24000"]
