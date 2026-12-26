@@ -55,15 +55,17 @@ class FakeGemini(BaseLlm):
 class _FakeLiveConnection(BaseLlmConnection):
     """Asks for one tool, waits for its result, and only then goes on, as the Live API does.
 
-    From gemini-live-1 on, a model can answer in several turns, and says after each one whether
-    it is done.
+    From gemini-live-1 on, a model asks for all tools at once, can answer in several turns, and
+    says after each one whether it is done.
     """
 
     def __init__(self, model: str) -> None:
         self._model = model
+        self._is_gemini_live_1_or_newer = model.startswith("gemini-live-")
         self._responses: asyncio.Queue[LlmResponse] = asyncio.Queue()
         self._open_calls: list[types.FunctionCall] = []
         self._results: list[types.FunctionResponse] = []
+        self._awaited_results = 0
         self._call_count = 0
 
     async def send_history(self, history: list[types.Content]) -> None:
@@ -74,11 +76,17 @@ class _FakeLiveConnection(BaseLlmConnection):
         if text := _user_text(content):
             self._open_calls = _requested_calls(text)
             self._results = []
-        self._results += _results(content)
-        if self._open_calls:
-            self._call_next_tool()
-        else:
+            self._awaited_results = 0
+        results = _results(content)
+        self._results += results
+        self._awaited_results -= len(results)
+        if self._awaited_results > 0:
+            return
+        if not self._open_calls:
             self._speak_answer()
+            return
+        for _ in self._open_calls[: None if self._is_gemini_live_1_or_newer else 1]:
+            self._call_next_tool()
 
     async def send_realtime(self, blob: types.Blob) -> None:
         """Take audio and images without an answer: the fake neither hears nor sees."""
@@ -101,13 +109,14 @@ class _FakeLiveConnection(BaseLlmConnection):
     def _call_next_tool(self) -> None:
         call = self._open_calls.pop(0)
         self._call_count += 1
+        self._awaited_results += 1
         call.id = f"function-call-{self._call_count}"
         thought = types.Part(text=f"Calling {call.name}", thought=True)
         self._send(content=_model_content(thought), partial=True)
         self._send(content=_model_content(types.Part(function_call=call)))
 
     def _speak_answer(self) -> None:
-        if not self._model.startswith("gemini-live-"):
+        if not self._is_gemini_live_1_or_newer:
             self._speak(_answer(self._results))
             return
         if self._results:

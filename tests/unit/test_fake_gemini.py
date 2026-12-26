@@ -142,6 +142,36 @@ async def test_live_model_asks_for_one_tool_at_a_time_and_waits_for_the_result()
         assert turn[-1].turn_complete
 
 
+async def test_new_live_model_asks_for_all_tools_at_once_and_waits_for_every_result() -> None:
+    async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
+        # when
+        await connection.send_content(user("Aliceに30ドル、Bobに40ドル送金してください"))
+
+        # then
+        alice, bob = await receive_call(connection), await receive_call(connection)
+        assert [call.args and call.args["recipient"] for call in (alice, bob)] == ["Alice", "Bob"]
+        assert alice.id != bob.id
+
+        # when
+        await connection.send_content(result("process_payment", success=True))
+
+        # then
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(receive_turn(connection), 0.05)
+
+        # when
+        await connection.send_content(result("process_payment", error="denied"))
+
+        # then
+        await receive_turn(connection)
+        spoken = [
+            response.output_transcription.text
+            for response in await receive_turn(connection)
+            if response.output_transcription and response.output_transcription.finished
+        ]
+        assert spoken == ['process_payment: {"success": true} process_payment: {"error": "denied"}']
+
+
 async def test_live_model_thinks_before_a_call_and_speaks_its_answer() -> None:
     async with FakeGemini(model="gemini-test").connect(LlmRequest()) as connection:
         await connection.send_content(user("東京の天気を教えて"))
