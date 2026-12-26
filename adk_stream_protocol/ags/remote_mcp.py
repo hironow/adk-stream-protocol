@@ -7,6 +7,9 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 
 
+# No tool of this app has a name that starts like this
+REMOTE_TOOL_PREFIX = "mcp_"
+
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
@@ -45,7 +48,7 @@ def remote_mcp_tools(url: str | None, token: str | None = None) -> list[McpTools
             connection_params=StreamableHTTPConnectionParams(
                 url=url, headers=bearer_headers(url, token)
             ),
-            tool_name_prefix="mcp",
+            tool_name_prefix=REMOTE_TOOL_PREFIX.removesuffix("_"),  # ADK adds the "_"
             require_confirmation=True,
         )
     ]

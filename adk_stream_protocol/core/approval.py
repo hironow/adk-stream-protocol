@@ -24,13 +24,15 @@ def approval_step(  # noqa: PLR0913 - every value the rule reads
     tool_call_id: str | None,
     tool_name: str | None,
     approval_tools: frozenset[str],
+    remote_tool_prefix: str,
     announced_calls: frozenset[str],
     undecided_calls: frozenset[str],
 ) -> ApprovalStep:
     """Decide what one event means for the approval of its tool call."""
     if not tool_call_id:
         return ApprovalStep.SEND
-    if event_type == "tool-input-start" and tool_name in approval_tools:
+    is_remote = (tool_name or "").startswith(remote_tool_prefix)
+    if event_type == "tool-input-start" and (tool_name in approval_tools or is_remote):
         return ApprovalStep.ANNOUNCE
     if event_type == "tool-input-available" and tool_call_id in announced_calls:
         return ApprovalStep.ASK

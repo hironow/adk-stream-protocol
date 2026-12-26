@@ -24,6 +24,7 @@ from google.adk.sessions import Session
 from loguru import logger
 
 from adk_stream_protocol.ags import Error, Ok
+from adk_stream_protocol.ags.remote_mcp import REMOTE_TOOL_PREFIX
 from adk_stream_protocol.core.approval import ApprovalStep, approval_step
 from adk_stream_protocol.protocol.stream_protocol import (
     StreamProtocolConverter,
@@ -335,6 +336,7 @@ class BidiEventSender:
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             approval_tools=frozenset(self._confirmation_tools),
+            remote_tool_prefix=REMOTE_TOOL_PREFIX,
             announced_calls=frozenset(self._pending_confirmation),
             undecided_calls=frozenset(undecided_calls),
         )

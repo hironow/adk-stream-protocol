@@ -28,6 +28,7 @@ def step(
         tool_call_id=tool_call_id,
         tool_name=tool_name,
         approval_tools=frozenset({"process_payment"}),
+        remote_tool_prefix="mcp_",
         announced_calls=announced_calls,
         undecided_calls=undecided_calls,
     )
@@ -52,8 +53,14 @@ def test_start_of_an_approval_tool_is_announced() -> None:
     assert step("tool-input-start") is ApprovalStep.ANNOUNCE
 
 
-def test_start_of_another_tool_is_only_sent() -> None:
-    assert step("tool-input-start", tool_name="get_weather") is ApprovalStep.SEND
+def test_start_of_a_remote_tool_is_announced() -> None:
+    """The server decides what its tools do, so the user approves each of them."""
+    assert step("tool-input-start", tool_name="mcp_save_note") is ApprovalStep.ANNOUNCE
+
+
+@pytest.mark.parametrize("tool_name", ["get_weather", "get_mcp_status", None])
+def test_start_of_another_tool_is_only_sent(tool_name: str | None) -> None:
+    assert step("tool-input-start", tool_name=tool_name) is ApprovalStep.SEND
 
 
 @pytest.mark.parametrize("tool_call_id", [None, ""])
