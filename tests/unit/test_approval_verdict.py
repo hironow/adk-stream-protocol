@@ -76,38 +76,18 @@ async def test_approval_queue_approves_only_true(verdict: Any, approved: bool) -
     assert (await waiting_tool)["approved"] is approved
 
 
-@pytest.mark.parametrize("field", ["approved", "confirmed"])
 @pytest.mark.parametrize(("verdict", "approved"), VERDICTS)
-async def test_blocking_mode_approves_only_true(field: str, verdict: Any, approved: bool) -> None:
+async def test_blocking_mode_approves_only_true(verdict: Any, approved: bool) -> None:
     """A confirmation message should approve a blocking tool only with the boolean True."""
     # given
     receiver = create_receiver()
 
     # when
-    await receiver._handle_function_response(create_confirmation({field: verdict}))
+    await receiver._handle_function_response(create_confirmation({"confirmed": verdict}))
 
     # then
     queue = receiver._session.state["approval_queue"]
     assert queue._approval_results[TOOL_CALL_ID]["approved"] is approved
-
-
-@pytest.mark.parametrize(("verdict", "approved"), VERDICTS)
-async def test_legacy_mode_pays_only_for_true(verdict: Any, approved: bool) -> None:
-    """Without an approval queue, the payment should run only for the boolean True."""
-    # given
-    receiver = create_receiver()
-    del receiver._session.state["approval_queue"]
-
-    # when
-    await receiver._handle_function_response(create_confirmation({"confirmed": verdict}))
-
-    # then
-    sent: types.Content = receiver._live_request_queue.send_content.call_args.args[0]  # type: ignore[attr-defined]
-    assert sent.parts is not None
-    function_response = sent.parts[0].function_response
-    assert function_response is not None
-    assert function_response.response is not None
-    assert function_response.response["success"] is approved
 
 
 @pytest.mark.parametrize(("verdict", "approved"), VERDICTS)

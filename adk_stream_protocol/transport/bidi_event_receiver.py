@@ -24,8 +24,7 @@ from google.adk.sessions import Session
 from google.genai import types
 from loguru import logger
 
-from adk_stream_protocol.ags.tools import execute_get_location, execute_process_payment
-from adk_stream_protocol.core.approval import is_approved, rejection_result
+from adk_stream_protocol.core.approval import is_approved
 from adk_stream_protocol.logging_config import content_for_log
 from adk_stream_protocol.protocol.earlier_conversation import earlier_files, message_after_earlier
 from adk_stream_protocol.protocol.message_types import ChatMessage, process_chat_message_for_bidi
@@ -257,30 +256,7 @@ class BidiEventReceiver:
         self, confirmation_id: str, response_data: dict[str, Any]
     ) -> None:
         """
-        Handle confirmation approval: Route to BIDI Blocking Mode (BLOCKING) or Legacy Approval Mode.
-
-        Args:
-            confirmation_id: The ID of the confirmation FunctionResponse (lookup key)
-            response_data: FunctionResponse.response dict with {"confirmed": bool} or {"approved": bool}
-        """
-        logger.info("=" * 80)
-        logger.info("[BIDI-APPROVAL] ===== APPROVAL MESSAGE ARRIVED =====")
-        logger.info(
-            f"[BIDI-APPROVAL] confirmation_id={confirmation_id}, response_data={content_for_log(response_data)}"
-        )
-        logger.info("=" * 80)
-
-        # Route to appropriate handler based on approval_queue presence
-        if self._session.state.get("approval_queue"):
-            await self._handle_blocking_mode_approval(confirmation_id, response_data)
-        else:
-            await self._handle_legacy_mode_approval(confirmation_id, response_data)
-
-    async def _handle_blocking_mode_approval(
-        self, confirmation_id: str, response_data: dict[str, Any]
-    ) -> None:
-        """
-        Handle confirmation approval in BIDI Blocking Mode mode.
+        Hand the user's verdict to the tool that waits for it.
 
         BIDI Blocking Mode (BLOCKING mode):
         - Tool is BLOCKING and awaiting approval via approval_queue
@@ -289,17 +265,12 @@ class BidiEventReceiver:
 
         Args:
             confirmation_id: The ID of the confirmation FunctionResponse (lookup key)
-            response_data: FunctionResponse.response dict with {"confirmed": bool} or {"approved": bool}
+            response_data: ADK's ToolConfirmation as a dict; only confirmed=True approves
         """
         logger.info(
-            "[BIDI-APPROVAL] BIDI Blocking Mode: BLOCKING mode detected (approval_queue exists)"
+            f"[BIDI-APPROVAL] confirmation_id={confirmation_id}, "
+            f"response_data={content_for_log(response_data)}"
         )
-
-        approval_queue: ApprovalQueue | None = self._session.state.get("approval_queue")
-        if approval_queue is None:
-            # This should never happen - caller verified approval_queue exists
-            logger.error("[BIDI-APPROVAL] BIDI Blocking Mode: approval_queue unexpectedly None")
-            return
 
         # Look up original tool_call_id using confirmation_id
         confirmation_id_mapping = self._session.state.get("confirmation_id_mapping", {})
@@ -311,15 +282,15 @@ class BidiEventReceiver:
             )
             return
 
-        # Extract approval decision (try both "confirmed" and "approved" fields for compatibility)
-        approved = response_data.get("approved", response_data.get("confirmed", False))
+        approved = is_approved(response_data.get("confirmed"))
 
         logger.info(
             f"[BIDI-APPROVAL] BIDI Blocking Mode: Submitting to approval_queue: "
-            f"tool_call_id={original_tool_call_id}, approved={content_for_log(approved)}"
+            f"tool_call_id={original_tool_call_id}, approved={approved}"
         )
 
         # Submit to approval_queue (this unblocks the BLOCKING tool function)
+        approval_queue: ApprovalQueue = self._session.state["approval_queue"]
         approval_queue.submit_approval(
             original_tool_call_id, approved, response_data.get("payload")
         )
@@ -343,149 +314,6 @@ class BidiEventReceiver:
             "[BIDI-APPROVAL] BIDI Blocking Mode: ✓ Approval decision submitted to ApprovalQueue"
         )
         logger.info("[BIDI-APPROVAL] BIDI Blocking Mode: Tool will resume and return final result")
-
-    async def _handle_legacy_mode_approval(
-        self, confirmation_id: str, response_data: dict[str, Any]
-    ) -> None:
-        """
-        Handle confirmation approval in Legacy Approval Mode (LongRunningFunctionTool).
-
-        Legacy Approval Mode (LongRunningFunctionTool):
-        - Tool returned pending status without execution
-        - Server executes actual tool logic after approval
-        - Server sends FunctionResponse with execution result to ADK
-
-        Args:
-            confirmation_id: The ID of the confirmation FunctionResponse (lookup key)
-            response_data: FunctionResponse.response dict with {"confirmed": bool}
-        """
-        logger.info(
-            "[BIDI-APPROVAL] Legacy Approval Mode: LongRunningFunctionTool (no approval_queue)"
-        )
-
-        # Look up original tool_call_id using confirmation_id from session.state
-        try:  # nosemgrep: forbid-try-except - legitimate session.state access with KeyError handling
-            confirmation_id_mapping = self._session.state["confirmation_id_mapping"]
-            logger.info(
-                f"[BIDI-APPROVAL] confirmation_id_mapping keys: {list(confirmation_id_mapping.keys())}"
-            )
-        except KeyError as e:
-            logger.error(
-                f"[BIDI-APPROVAL] KeyError accessing confirmation_id_mapping: {e}. "
-                f"session.state keys: {list(self._session.state.keys())}"
-            )
-            return
-
-        if confirmation_id not in confirmation_id_mapping:
-            logger.error(
-                f"[BIDI-APPROVAL] confirmation_id {confirmation_id} not found in mapping. "
-                f"Available keys: {list(confirmation_id_mapping.keys())}"
-            )
-            return
-
-        # Get original tool_call_id
-        tool_call_id = confirmation_id_mapping[confirmation_id]
-        logger.info(
-            f"[BIDI-APPROVAL] Resolved confirmation mapping: {confirmation_id} → {tool_call_id}"
-        )
-
-        # Extract approval status
-        approved = is_approved(response_data.get("confirmed"))
-        logger.info(f"[BIDI-APPROVAL] Approval status: {approved}")
-
-        # ===== GET PENDING LONG-RUNNING CALL DETAILS =====
-        pending_calls = self._session.state.get("pending_long_running_calls", {})
-        if tool_call_id not in pending_calls:
-            logger.error(
-                f"[BIDI-APPROVAL] tool_call_id {tool_call_id} not found in pending_long_running_calls. "
-                f"Available keys: {list(pending_calls.keys())}"
-            )
-            return
-
-        pending_call = pending_calls[tool_call_id]
-        tool_name = pending_call["name"]
-        tool_args = pending_call["args"]
-
-        logger.info("=" * 80)
-        logger.info("[BIDI-APPROVAL] ===== EXECUTING TOOL LOGIC (Legacy Approval Mode) =====")
-        logger.info(
-            f"[BIDI-APPROVAL] tool_name={tool_name}, args={content_for_log(tool_args)}, approved={approved}"
-        )
-        logger.info("=" * 80)
-
-        # Execute tool logic
-        result = await self._execute_legacy_tool(tool_call_id, tool_name, tool_args, approved)
-        logger.info(f"[BIDI-APPROVAL] Execution result: {content_for_log(result)}")
-
-        # Send FunctionResponse to ADK
-        await self._send_function_response_to_adk(tool_call_id, tool_name, result)
-
-        # Clean up mappings
-        del confirmation_id_mapping[confirmation_id]
-        del pending_calls[tool_call_id]
-        logger.info(f"[BIDI-APPROVAL] Cleaned up mappings for {tool_call_id}")
-
-    async def _execute_legacy_tool(
-        self, tool_call_id: str, tool_name: str, tool_args: dict[str, Any], approved: bool
-    ) -> dict[str, Any]:
-        """
-        Execute tool logic for Legacy Approval Mode.
-
-        Args:
-            tool_call_id: Original tool call ID
-            tool_name: Name of the tool to execute
-            tool_args: Arguments for the tool
-            approved: Whether user approved the tool execution
-
-        Returns:
-            Tool execution result dict
-        """
-        if not approved:
-            logger.info(f"[BIDI-APPROVAL] User rejected {tool_name}")
-            return rejection_result(tool_name)
-
-        # Execute actual tool logic
-        if tool_name == "process_payment":
-            return execute_process_payment(**tool_args)
-        elif tool_name == "get_location":
-            return await execute_get_location(self._session.id, tool_call_id)
-        else:
-            logger.error(f"[BIDI-APPROVAL] Unknown tool name: {tool_name}")
-            return {"success": False, "error": f"Unknown tool: {tool_name}"}
-
-    async def _send_function_response_to_adk(
-        self, tool_call_id: str, tool_name: str, result: dict[str, Any]
-    ) -> None:
-        """
-        Send FunctionResponse to ADK via LiveRequestQueue.
-
-        Args:
-            tool_call_id: Original tool call ID
-            tool_name: Name of the tool
-            result: Tool execution result
-        """
-        logger.info("=" * 80)
-        logger.info("[BIDI-APPROVAL] ===== SENDING FUNCTIONRESPONSE TO ADK =====")
-        logger.info(f"[BIDI-APPROVAL] id={tool_call_id}, name={tool_name}")
-        logger.info("=" * 80)
-
-        # Create FunctionResponse with same id and name as original FunctionCall
-        function_response = types.Content(
-            role="user",
-            parts=[
-                types.Part(
-                    function_response=types.FunctionResponse(
-                        id=tool_call_id, name=tool_name, response=result
-                    )
-                )
-            ],
-        )
-
-        # Send to ADK via LiveRequestQueue
-        self._live_request_queue.send_content(function_response)
-
-        logger.info("[BIDI-APPROVAL] ✓ FunctionResponse sent to ADK")
-        logger.info("[BIDI-APPROVAL] ADK will continue execution with this result")
 
     async def _handle_interrupt_event(self, event: dict[str, Any]) -> None:
         """

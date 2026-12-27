@@ -85,7 +85,7 @@ async def test_an_answer_during_the_request_reaches_the_tool() -> None:
     async def answer_at_once(sse_event: str) -> None:
         event: dict[str, Any] = json.loads(sse_event.removeprefix("data: "))
         if event["type"] == "tool-approval-request":
-            await receiver._handle_confirmation_approval(event["approvalId"], {"approved": True})
+            await receiver._handle_confirmation_approval(event["approvalId"], {"confirmed": True})
 
     websocket.send_text = answer_at_once
 
@@ -135,7 +135,7 @@ async def test_an_answer_after_the_timeout_does_not_approve_a_later_payment(
     assert first["error"] == "Approval request timed out"
 
     # when
-    await receiver._handle_confirmation_approval(request["approvalId"], {"approved": True})
+    await receiver._handle_confirmation_approval(request["approvalId"], {"confirmed": True})
     second = await tools.process_payment(9999.0, "Mallory", tool_context=context)
 
     # then
