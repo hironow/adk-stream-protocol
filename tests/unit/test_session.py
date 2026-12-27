@@ -1,7 +1,7 @@
 """
 Unit tests for session module
 
-This module tests the ADK compatibility functions for session management and history synchronization.
+This module tests the ADK compatibility functions for session management.
 """
 
 import asyncio
@@ -14,194 +14,16 @@ from adk_stream_protocol.adk.session import (
     _session_store,
     clear_sessions,
     get_or_create_session,
-    sync_conversation_history_to_session,
 )
 from adk_stream_protocol.protocol.message_types import process_chat_message_for_bidi
 
 
 @pytest.fixture(autouse=True)
-def clear_synced_counts():
-    """Clear synced message counts before and after each test"""
+def empty_session_store():
+    """Clear the sessions before and after each test"""
     _session_store.clear_all()
     yield
     _session_store.clear_all()
-
-
-@pytest.fixture
-def sample_messages():
-    """Create sample ChatMessage objects for testing"""
-    # Create mock messages instead of real ChatMessage objects to avoid attribute issues
-    messages = []
-    for role, content in [
-        ("user", "My name is Alice and my favorite color is blue."),
-        ("assistant", "Nice to meet you Alice! I'll remember that your favorite color is blue."),
-        ("user", "What's my name?"),
-        ("assistant", "Your name is Alice."),
-        ("user", "What's my favorite color?"),
-    ]:
-        msg = MagicMock()
-        msg.role = role
-        msg.content = content
-        msg.to_adk_content = MagicMock(return_value=MagicMock(role=role))
-        messages.append(msg)
-    return messages
-
-
-@pytest.mark.asyncio
-async def test_sync_conversation_history_first_sync(
-    mock_session, mock_session_service, sample_messages
-):
-    """Test syncing conversation history for the first time"""
-    # Mock to_adk_content method
-    for msg in sample_messages:
-        msg.to_adk_content = MagicMock()
-        msg.to_adk_content.return_value = MagicMock(role=msg.role)
-
-    # Call the function (should sync all except last message)
-    result = await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=sample_messages,
-        current_mode="TEST",
-    )
-
-    # Should sync 4 messages (all except the last one)
-    assert result == 4
-
-    # Should have called append_event 4 times
-    assert mock_session_service.append_event.call_count == 4
-
-    # Check that synced_message_count was updated
-    assert _session_store.get_synced_count(mock_session.id) == 4
-
-    # Verify the events were created with correct roles
-    calls = mock_session_service.append_event.call_args_list
-    assert calls[0][1]["event"].author == "user"
-    assert calls[1][1]["event"].author == "assistant"
-    assert calls[2][1]["event"].author == "user"
-    assert calls[3][1]["event"].author == "assistant"
-
-
-@pytest.mark.asyncio
-async def test_sync_conversation_history_incremental(
-    mock_session, mock_session_service, sample_messages
-):
-    """Test syncing only new messages when some are already synced"""
-
-    # Mock to_adk_content method
-    for msg in sample_messages:
-        msg.to_adk_content = MagicMock()
-        msg.to_adk_content.return_value = MagicMock(role=msg.role)
-
-    # Set that we've already synced 2 messages
-    _session_store.set_synced_count(mock_session.id, 2)
-
-    # Call the function
-    result = await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=sample_messages,
-        current_mode="TEST",
-    )
-
-    # Should only sync 2 new messages (index 2 and 3, skipping the last)
-    assert result == 2
-
-    # Should have called append_event only 2 times
-    assert mock_session_service.append_event.call_count == 2
-
-    # Check that synced_message_count was updated
-    assert _session_store.get_synced_count(mock_session.id) == 4
-
-
-@pytest.mark.asyncio
-async def test_sync_conversation_history_no_messages(mock_session, mock_session_service):
-    """Test syncing with no messages"""
-    # Call with only one message (which would be the new message)
-    msg = MagicMock()
-    msg.role = "user"
-    msg.content = "Hello"
-    msg.to_adk_content = MagicMock(return_value=MagicMock(role="user"))
-    messages = [msg]
-
-    result = await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=messages,
-        current_mode="TEST",
-    )
-
-    # Should sync 0 messages (no history to sync)
-    assert result == 0
-
-    # Should not have called append_event
-    assert mock_session_service.append_event.call_count == 0
-
-
-@pytest.mark.asyncio
-async def test_sync_conversation_history_already_synced(
-    mock_session, mock_session_service, sample_messages
-):
-    """Test when all messages are already synced"""
-    # Mock to_adk_content method
-    for msg in sample_messages:
-        msg.to_adk_content = MagicMock()
-        msg.to_adk_content.return_value = MagicMock(role=msg.role)
-
-    # Set that we've already synced all messages except the last
-    _session_store.set_synced_count(mock_session.id, 4)
-
-    # Call the function
-    result = await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=sample_messages,
-        current_mode="TEST",
-    )
-
-    # Should sync 0 messages (all already synced)
-    assert result == 0
-
-    # Should not have called append_event
-    assert mock_session_service.append_event.call_count == 0
-
-    # synced_message_count should remain the same
-    assert _session_store.get_synced_count(mock_session.id) == 4
-
-
-@pytest.mark.asyncio
-async def test_event_creation_with_unique_ids(mock_session, mock_session_service, sample_messages):
-    """Test that events are created with unique invocation IDs"""
-    # Mock to_adk_content method
-    for msg in sample_messages:
-        msg.to_adk_content = MagicMock()
-        msg.to_adk_content.return_value = MagicMock(role=msg.role)
-
-    # Call the function
-    await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=sample_messages,
-        current_mode="TEST",
-    )
-
-    # Check that events have unique invocation IDs
-    calls = mock_session_service.append_event.call_args_list
-    invocation_ids = []
-
-    for call_args in calls:
-        event = call_args[1]["event"]
-        assert hasattr(event, "invocation_id")
-        invocation_ids.append(event.invocation_id)
-
-    # All invocation IDs should be unique
-    assert len(invocation_ids) == len(set(invocation_ids))
-
-    # IDs should follow the pattern sync_{index}_{role}
-    assert invocation_ids[0] == "sync_0_user"
-    assert invocation_ids[1] == "sync_1_assistant"
-    assert invocation_ids[2] == "sync_2_user"
-    assert invocation_ids[3] == "sync_3_assistant"
 
 
 # ========== Session Management Tests ==========
@@ -388,26 +210,6 @@ def test_clear_sessions():
 
 
 @pytest.mark.asyncio
-async def test_sync_conversation_history_error_handling(mock_session, mock_session_service):
-    """Test that sync_conversation_history handles errors gracefully"""
-    # Mock to_adk_content to raise an error
-    msg = MagicMock()
-    msg.role = "user"
-    msg.content = "Test message"
-    msg.to_adk_content = MagicMock(side_effect=ValueError("Conversion error"))
-    messages = [msg, MagicMock()]  # Two messages (one will fail)
-
-    # Should handle error and continue (or re-raise - depends on implementation)
-    with pytest.raises(ValueError):
-        await sync_conversation_history_to_session(
-            session=mock_session,
-            session_service=mock_session_service,
-            messages=messages,
-            current_mode="TEST",
-        )
-
-
-@pytest.mark.asyncio
 async def test_get_or_create_session_concurrent_access():
     """Test that concurrent access to the same session is handled correctly"""
     # Clear any existing sessions
@@ -436,45 +238,6 @@ async def test_get_or_create_session_concurrent_access():
 
     # create_session should only be called once despite concurrent requests
     mock_session_service.create_session.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_sync_conversation_history_with_large_history(mock_session, mock_session_service):
-    """Test syncing with a large conversation history"""
-    # Create a large conversation history
-    messages = []
-    for i in range(100):  # 100 message pairs
-        user_msg = MagicMock()
-        user_msg.role = "user"
-        user_msg.content = f"Question {i}"
-        user_msg.to_adk_content = MagicMock(return_value=MagicMock(role="user"))
-
-        assistant_msg = MagicMock()
-        assistant_msg.role = "assistant"
-        assistant_msg.content = f"Answer {i}"
-        assistant_msg.to_adk_content = MagicMock(return_value=MagicMock(role="assistant"))
-
-        messages.extend([user_msg, assistant_msg])
-
-    # Add current message (won't be synced)
-    current_msg = MagicMock()
-    current_msg.role = "user"
-    current_msg.content = "Current question"
-    current_msg.to_adk_content = MagicMock(return_value=MagicMock(role="user"))
-    messages.append(current_msg)
-
-    # Sync all except the last message
-    result = await sync_conversation_history_to_session(
-        session=mock_session,
-        session_service=mock_session_service,
-        messages=messages,
-        current_mode="TEST",
-    )
-
-    # Should sync 200 messages (all except the last)
-    assert result == 200
-    assert mock_session_service.append_event.call_count == 200
-    assert _session_store.get_synced_count(mock_session.id) == 200
 
 
 @pytest.mark.asyncio

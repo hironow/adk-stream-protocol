@@ -1,14 +1,12 @@
 """
 ADK (Agent Development Kit) Compatibility Functions
 
-This module contains ADK-specific functions for managing sessions,
-conversation history synchronization, and other ADK-related operations.
+This module contains ADK-specific functions for managing sessions.
 These functions are used by both ADK SSE and ADK BIDI modes.
 """
 
 from typing import Any
 
-from google.adk.events import Event
 from google.adk.sessions.base_session_service import GetSessionConfig
 from loguru import logger
 
@@ -19,9 +17,8 @@ class SessionStore:
     """
     Central store for ADK session management.
 
-    Encapsulates session storage and message sync tracking that were
-    previously module-level globals. This improves testability and
-    makes state management more explicit.
+    Encapsulates session storage that was previously a module-level global.
+    This improves testability and makes state management more explicit.
 
     Thread-safety: This implementation is NOT thread-safe. It assumes
     single-threaded async operation within one event loop.
@@ -31,11 +28,6 @@ class SessionStore:
         """Initialize empty session store."""
         # Session storage (shared across all ADK modes)
         self._sessions: dict[str, Any] = {}
-        # Synced message count tracking (persists across HTTP requests)
-        # Key: session_id, Value: number of messages synced
-        # NOTE: session.state dict does NOT persist across HTTP requests in ADK,
-        # so we maintain this separately to prevent duplicate history syncing
-        self._synced_message_counts: dict[str, int] = {}
 
     def get_session(self, session_id: str) -> Any | None:
         """Get session by ID, or None if not found."""
@@ -49,19 +41,10 @@ class SessionStore:
         """Check if session exists."""
         return session_id in self._sessions
 
-    def get_synced_count(self, session_id: str) -> int:
-        """Get number of messages synced for a session."""
-        return self._synced_message_counts.get(session_id, 0)
-
-    def set_synced_count(self, session_id: str, count: int) -> None:
-        """Set synced message count for a session."""
-        self._synced_message_counts[session_id] = count
-
     def clear_all(self) -> None:
-        """Clear all sessions and synced message counts."""
+        """Clear all sessions."""
         self._sessions.clear()
-        self._synced_message_counts.clear()
-        logger.info("Cleared all ADK sessions and synced message counts")
+        logger.info("Cleared all ADK sessions")
 
 
 # Module-level singleton instance for backward compatibility
@@ -175,91 +158,8 @@ async def has_conversation(session: Any, agent_runner: Any) -> bool:
     return bool(stored and stored.events)
 
 
-async def sync_conversation_history_to_session(
-    session: Any,
-    session_service: Any,
-    messages: list,
-    current_mode: str = "ADK",
-) -> int:
-    """
-    Synchronize frontend message history with ADK session events.
-
-    This function addresses the issue where ADK sessions don't have conversation
-    history when switching from other modes (e.g., Gemini Direct -> ADK SSE/BIDI).
-
-    The function:
-    1. Checks existing session events to avoid duplicates
-    2. Tracks synced messages using session state
-    3. Only syncs new messages that haven't been added yet
-    4. Creates proper ADK Events for historical messages
-
-    Args:
-        session: ADK session object
-        session_service: ADK session service for managing events
-        messages: List of ChatMessage objects from frontend
-        current_mode: Current backend mode ("SSE" or "BIDI")
-
-    Returns:
-        Number of messages synced
-
-    Note:
-        - Messages list includes both user and assistant messages
-        - The last message in the list is typically the new message
-        - This function syncs all except the last message
-    """
-    # Frontend sends all messages including the new one
-    # We need to sync all except the last message (which will be sent as new_message)
-    messages_to_sync = messages[:-1] if len(messages) > 1 else []
-
-    # Edge case: Check if we need to sync (avoid duplicates)
-    # We track synced message count in persistent dict (not session.state, which resets)
-    synced_count = _session_store.get_synced_count(session.id)
-
-    # Calculate how many new messages need syncing
-    new_messages_to_sync = (
-        messages_to_sync[synced_count:] if synced_count < len(messages_to_sync) else []
-    )
-
-    # If there are new messages to sync
-    if new_messages_to_sync:
-        logger.info(
-            f"[{current_mode}] Syncing {len(new_messages_to_sync)} new messages "
-            f"(already synced: {synced_count})"
-        )
-
-        # Add only the new messages as events
-        for i, msg in enumerate(new_messages_to_sync):
-            msg_content = msg.to_adk_content()
-
-            # Create unique invocation ID based on absolute position
-            event_index = synced_count + i
-
-            # Create event for this historical message
-            event = Event(
-                invocation_id=f"sync_{event_index}_{msg_content.role}",
-                author=msg_content.role,
-                content=msg_content,
-            )
-
-            # Append to session via session service
-            await session_service.append_event(session=session, event=event)
-
-            logger.info(f"[{current_mode}] Synced message {event_index}: role={msg_content.role}")
-
-        # Update the synced count in persistent dict (persists across HTTP requests)
-        _session_store.set_synced_count(session.id, len(messages_to_sync))
-        logger.info(
-            f"[{current_mode}] Updated synced_message_count to {len(messages_to_sync)} "
-            f"for session {session.id}"
-        )
-
-        return len(new_messages_to_sync)
-
-    return 0
-
-
 def clear_sessions() -> None:
     """
-    Clear all sessions and synced message counts. Useful for testing or cleanup.
+    Clear all sessions. Useful for testing or cleanup.
     """
     _session_store.clear_all()

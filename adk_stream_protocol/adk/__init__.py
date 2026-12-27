@@ -9,28 +9,26 @@ This subpackage handles:
 Components:
 - SessionStore: Central session storage class
 - get_or_create_session: Session factory with connection-based isolation
-- sync_conversation_history_to_session: Message history synchronization
+- has_conversation: Whether a session already holds a conversation
 - clear_sessions: Session cleanup for testing
 """
 
 from .session import (
-    Event,
     SessionStore,
     _session_store,
     clear_sessions,
     get_or_create_session,
-    sync_conversation_history_to_session,
+    has_conversation,
 )
 
 
 __all__ = [
     # Re-export from google.adk
-    "Event",
     # Session Management
     "SessionStore",
     # Internal state (for testing)
     "_session_store",
     "clear_sessions",
     "get_or_create_session",
-    "sync_conversation_history_to_session",
+    "has_conversation",
 ]
