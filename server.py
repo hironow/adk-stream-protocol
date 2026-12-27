@@ -52,7 +52,6 @@ from pydantic import BaseModel, field_validator  # noqa: E402
 from websockets.exceptions import ConnectionClosedError  # noqa: E402
 
 from adk_stream_protocol import (  # noqa: E402
-    SSE_CONFIRMATION_TOOLS,
     BidiEventReceiver,
     BidiEventSender,
     ChatMessage,
@@ -482,9 +481,6 @@ async def stream(  # noqa: C901, PLR0915
 
         streamer = SseEventStreamer(
             frontend_delegate=frontend_delegate,
-            confirmation_tools=SSE_CONFIRMATION_TOOLS,
-            session=session,
-            sse_agent_runner=sse_agent_runner,
             message_id=continued_message_id(request.messages[-1].role, request.messages[-1].id),
         )
 

@@ -8,7 +8,6 @@ Responsibilities:
 - Receive ADK events from run_live()
 - Convert to AI SDK v6 Data Stream Protocol (SSE format)
 - Yield events for FastAPI StreamingResponse
-- Handle confirmation flow for tools requiring approval
 
 Counterpart: BidiEventSender handles WebSocket (BIDI) mode.
 """
@@ -16,8 +15,6 @@ Counterpart: BidiEventSender handles WebSocket (BIDI) mode.
 from collections.abc import AsyncIterable
 from typing import Any
 
-from google.adk.runners import Runner
-from google.adk.sessions import Session
 from loguru import logger
 
 from adk_stream_protocol.ags import Ok
@@ -41,9 +38,6 @@ class SseEventStreamer:
     def __init__(
         self,
         frontend_delegate: FrontendToolDelegate,
-        confirmation_tools: list[str],
-        session: Session,
-        sse_agent_runner: Runner | None = None,
         message_id: str | None = None,
     ) -> None:
         """
@@ -51,19 +45,10 @@ class SseEventStreamer:
 
         Args:
             frontend_delegate: Frontend tool delegate for ID mapping
-            confirmation_tools: List of tool names requiring confirmation
-            session: ADK Session for frontend_delegate access
-            sse_agent_runner: Runner instance for accessing session_service
             message_id: ID of the message that the reply continues; None makes a new one
         """
         self._delegate = frontend_delegate
-        self._confirmation_tools = confirmation_tools
-        self._session = session
-        self._ag_runner = sse_agent_runner
         self._message_id = message_id
-        # Track tool IDs currently in confirmation flow
-        # Used to intercept and consume confirmation error FunctionResponses
-        self._confirmation_in_progress: set[str] = set()
 
     async def stream_events(self, live_events: AsyncIterable[Any]) -> AsyncIterable[str]:
         """

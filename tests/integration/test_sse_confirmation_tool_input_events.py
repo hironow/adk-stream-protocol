@@ -20,7 +20,6 @@ from google.adk.events import Event
 from google.genai import types
 
 from adk_stream_protocol import FrontendToolDelegate, SseEventStreamer
-from tests.utils.mocks import create_mock_runner, create_mock_session
 
 
 @pytest.mark.asyncio
@@ -41,18 +40,7 @@ async def test_sse_confirmation_should_send_tool_input_events_for_original_tool(
     Without step 1-2, frontend cannot track the tool invocation.
     """
     # given
-    mock_session = create_mock_session()
-    mock_runner = create_mock_runner()
-
-    frontend_delegate = FrontendToolDelegate()
-    confirmation_tools = ["process_payment"]
-
-    streamer = SseEventStreamer(
-        frontend_delegate=frontend_delegate,
-        confirmation_tools=confirmation_tools,
-        session=mock_session,
-        sse_agent_runner=mock_runner,
-    )
+    streamer = SseEventStreamer(frontend_delegate=FrontendToolDelegate())
 
     # ADK FunctionCall event (from ADK run_live)
     fc_id = "adk-b24ae993-497e-456d-8fa4-73bbea0d9c77"
