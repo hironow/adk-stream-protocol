@@ -1,6 +1,33 @@
 # The decisions the shell makes itself, each with its reason (just core-shell-gate).
 # file<TAB>function<TAB>expression<TAB>kind<TAB>reason. A business rule belongs in the core instead.
+adk_stream_protocol/adk/session.py	_build_session_id	connection_signature	branch	ID format: both endpoints pass a signature; without one a user has one session per app
+adk_stream_protocol/adk/session.py	get_or_create_session	_session_store.has_session(session_id)	branch	cache: a session that is in memory is not made again
+adk_stream_protocol/adk/session.py	get_or_create_session	connection_signature	branch	log: only adds the signature to the line
+adk_stream_protocol/adk/session.py	has_conversation	stored and stored.events	branch	ADK format: get_session returns None for a session that ADK does not know
+adk_stream_protocol/adk/session.py	has_session	session_id in self._sessions	branch	lookup: the store answers whether it holds the session
+adk_stream_protocol/ags/_internal/registry.py	<module>	TYPE_CHECKING	branch	import: only the type checker reads this import, which would be circular when the program runs
+adk_stream_protocol/ags/_internal/registry.py	get_delegate	delegate	branch	log: only picks which line is logged; the caller handles a missing delegate
+adk_stream_protocol/ags/remote_mcp.py	bearer_headers	error := bearer_error(token, target.scheme, target.hostname)	branch	acts on bearer_error of the core: its text becomes the exception
+adk_stream_protocol/ags/remote_mcp.py	bearer_headers	not token	branch	configuration: MCP_SERVER_TOKEN is optional, and a server without it gets no header
+adk_stream_protocol/ags/remote_mcp.py	bearer_headers	token or ""	branch	configuration: an unset variable counts as an empty one
+adk_stream_protocol/ags/remote_mcp.py	remote_mcp_tools	not url	branch	configuration: without MCP_SERVER_URL there is no remote server
+adk_stream_protocol/ags/runner.py	choose_models	environment.get("ADK_MODEL_PROVIDER")	switch	configuration: names the adapter to build; there is no default, so that nothing calls the paid API by accident
+adk_stream_protocol/ags/runner.py	choose_models	environment.get("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in {\n                "1",\n                "true",\n            }	branch	configuration: google-genai reads the same two values as true
+adk_stream_protocol/ags/runner.py	choose_models	environment.get("OLLAMA_API_BASE") or "http://localhost:11434"	branch	configuration: the address where Ollama listens unless told otherwise
+adk_stream_protocol/ags/runner.py	choose_models	environment.get("OLLAMA_MODEL") or "gemma4:12b"	branch	configuration: the local model unless the user names another one
+adk_stream_protocol/ags/runner.py	choose_models	not (uses_vertexai or environment.get("GOOGLE_API_KEY"))	branch	configuration: Vertex AI needs no API key; without either the server stops at the start, not at the first question
+adk_stream_protocol/ags/runner.py	choose_models	not (uses_vertexai or environment.get("GOOGLE_API_KEY"))	nesting	configuration: Vertex AI needs no API key; without either the server stops at the start, not at the first question
+adk_stream_protocol/ags/runner.py	choose_models	uses_vertexai or environment.get("GOOGLE_API_KEY")	branch	configuration: Vertex AI needs no API key; without either the server stops at the start, not at the first question
+adk_stream_protocol/protocol/id_mapper.py	register	len(self._id_to_tool_name) > MAX_REMEMBERED_CALLS	branch	memory: the oldest call is forgotten, so that a long session does not grow without end
 adk_stream_protocol/tools/approval_queue.py	submit_approval	approved	branch	log: only picks which line is logged; is_approved made the decision
+adk_stream_protocol/tools/confirmation_service.py	resolve_confirmation	tool_call_id in self._pending_confirmations	branch	lookup: an answer that nothing waits for (unknown, or after the timeout) is logged and dropped
+adk_stream_protocol/tools/frontend_tool_service.py	__init__	id_mapper or IDMapper()	branch	default argument: a delegate without a mapper of its own gets a new one
+adk_stream_protocol/tools/frontend_tool_service.py	execute_on_frontend	function_call_id in self._pre_resolved_results	branch	ordering: in SSE mode the result arrives before the tool runs and waits here
+adk_stream_protocol/tools/frontend_tool_service.py	execute_on_frontend	function_call_id is None	branch	default argument: the tools of this app pass the ID; without it the newest call of the tool is taken
+adk_stream_protocol/tools/frontend_tool_service.py	execute_on_frontend	not function_call_id	branch	lookup: without an ID no result can find this call, so the tool fails at once
+adk_stream_protocol/tools/frontend_tool_service.py	resolve_tool_result	tool_call_id in self._pending_calls	branch	ordering: a result that no tool waits for yet is kept until the tool runs (SSE mode)
+adk_stream_protocol/transport/_utils.py	ensure_session_state_key	key not in session.state	branch	default value: what an earlier connection stored in the session stays
+adk_stream_protocol/transport/_utils.py	register_call	_parse_sse_event_data(sse_event)	switch	ID registration: a call is registered when its input is complete, not already at tool-input-start; later events of the call add nothing
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_chunk_event	chunk_base64	branch	wire format: an audio_chunk event without data has nothing to decode
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_control_event	action == "start"	branch	log: the audio itself comes in audio_chunk events, so start only writes a log line
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_audio_control_event	action == "stop"	branch	log: the audio itself comes in audio_chunk events, so stop only writes a log line
@@ -69,3 +96,7 @@ adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	b
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	nesting	acts on approval_step's answer, which _handle_confirmation_if_needed returns
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	sse_event.strip() == "data: [DONE]"	branch	log: marks the end of a turn in the log
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	sse_event.strip() == "data: [DONE]"	nesting	log: marks the end of a turn in the log
+adk_stream_protocol/transport/sse_event_streamer.py	events_with_invocation_capture	self._current_invocation_id is None	branch	continuation: the server resumes this invocation after an approval; the events of a run share its ID, so the first one is enough
+adk_stream_protocol/transport/sse_event_streamer.py	events_with_invocation_capture	self._current_invocation_id is None and hasattr(event, "invocation_id")	branch	continuation: the server resumes this invocation after an approval; the events of a run share its ID, so the first one is enough
+adk_stream_protocol/transport/sse_event_streamer.py	events_with_invocation_capture	self._current_invocation_id is None and hasattr(event, "invocation_id")	nesting	continuation: the server resumes this invocation after an approval; the events of a run share its ID, so the first one is enough
+adk_stream_protocol/utils.py	_parse_sse_event_data	not sse_event.startswith("data:")	branch	SSE format: only data lines carry JSON

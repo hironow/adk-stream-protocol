@@ -1,3 +1,35 @@
 # The decisions the shell makes itself, each with its reason (just core-shell-gate).
 # file<TAB>function<TAB>expression<TAB>kind<TAB>reason. A business rule belongs in the core instead.
+components/image-display.tsx	ImageDisplay	alt || "AI-generated image"	branch	view: screen readers get a text also when the image has no description
+components/image-display.tsx	ImageDisplay	e.target && (e.target as HTMLElement).nextElementSibling	branch	DOM: the error text is the element after the image, and the DOM types say that it can be missing
 components/rate-limit-error.tsx	RateLimitError	retryAfter && (\n            <p\n              data-testid="rate-limit-error-retry-after"\n              style={{\n                margin: 0,\n                marginBottom: "1rem",\n                fontSize: "0.875rem",\n                fontWeight: 500,\n              }}\n            >\n              Retry after: {retryAfter} seconds\n            </p>\n          )	branch	view: shows the line when getRetryAfter found a time, which is never 0
+lib/bidi/event_sender.ts	interrupt	reason || "user_abort"	branch	log: the server takes the same default when the event has no reason
+lib/bidi/event_sender.ts	sendEvent	!this.ws	branch	connection: an event cannot leave without an open socket, and a warning says that it was dropped
+lib/bidi/event_sender.ts	sendEvent	!this.ws || this.ws.readyState !== WebSocket.OPEN	branch	connection: an event cannot leave without an open socket, and a warning says that it was dropped
+lib/bidi/event_sender.ts	sendEvent	this.ws.readyState !== WebSocket.OPEN	branch	connection: an event cannot leave without an open socket, and a warning says that it was dropped
+lib/bidi/event_sender.ts	sendMessages	(lastMsg as any).parts || []	branch	log: only counts the parts; the event carries the messages as they are
+lib/bidi/event_sender.ts	sendMessages	approvalParts.length > 0	branch	log: only writes a line for each approval; the event carries the messages as they are
+lib/bidi/event_sender.ts	sendMessages	p.state === "approval-responded"	branch	log: only counts the approvals; the event carries the messages as they are
+lib/bidi/use-chat-options.ts	buildBidiUseChatOptions	forceNewInstance	branch	chat ID: the page always asks for an ID of its own; otherwise the endpoint alone names the chat
+lib/bidi/use-chat-options.ts	buildBidiUseChatOptions	process.env.NODE_ENV !== "production"	branch	debugging: the browser console can reach the transport, but not in production
+lib/bidi/use-chat-options.ts	buildBidiUseChatOptions	typeof window !== "undefined"	branch	debugging: there is no window while Next.js renders on the server
+lib/bidi/use-chat-options.ts	buildBidiUseChatOptions	typeof window !== "undefined" && process.env.NODE_ENV !== "production"	branch	debugging: the browser console can reach the transport, but not in production
+lib/chunk_logs/chunk-logging-transport.ts	start	done	branch	stream: the reader says when the stream ends
+lib/chunk_logs/chunk-logging-transport.ts	start	done	nesting	stream: the reader says when the stream ends
+lib/chunk_logs/chunk-logging-transport.ts	start	true	branch	stream: reads until the reader says that the stream ends
+lib/hooks/use-tool-executors.ts	executeChangeBgm	!bgmChannel	branch	readiness: without an audio context there is no music to change, and the tool says so
+lib/hooks/use-tool-executors.ts	executeChangeBgm	decision === "switch"	branch	acts on decideBgmTrack of the core
+lib/hooks/use-tool-executors.ts	executeChangeBgm	decision === "unknown"	branch	acts on decideBgmTrack of the core
+lib/hooks/use-tool-executors.ts	executeGetLocation	error instanceof Error	branch	browser format: a GeolocationPositionError is not an Error, so it gets the general text
+lib/hooks/use-tool-executors.ts	toolOutput	result.success	branch	wire format: a failed tool sends its error in the same form as a tool of the server
+lib/hooks/use-tool-executors.ts	useToolExecutors	!executor	branch	lookup: a tool that the page does not run answers with an error
+lib/hooks/use-tool-executors.ts	useToolExecutors	isReady	branch	readiness: the channel exists only after the audio context has loaded
+lib/sse/use-chat-options.ts	buildSseUseChatOptions	apiEndpoint ??\n    (mode === "adk-sse" ? `${adkBackendUrl}/stream` : "/api/chat")	branch	configuration: an endpoint that the caller names wins over the one of the mode
+lib/sse/use-chat-options.ts	buildSseUseChatOptions	forceNewInstance	branch	chat ID: the page always asks for an ID of its own; otherwise the endpoint alone names the chat
+lib/sse/use-chat-options.ts	buildSseUseChatOptions	mode === "adk-sse"	branch	routing: of the two modes here, only ADK SSE has the endpoint of the ADK server and sends an approval on its own
+lib/sse/use-chat-options.ts	buildSseUseChatOptions	mode === "adk-sse"	branch	routing: of the two modes here, only ADK SSE has the endpoint of the ADK server and sends an approval on its own
+lib/sse/use-chat-options.ts	buildSseUseChatOptions	mode === "adk-sse" && {\n      sendAutomaticallyWhen,\n    }	branch	routing: of the two modes here, only ADK SSE has the endpoint of the ADK server and sends an approval on its own
+lib/sse/use-chat-options.ts	prepareSendMessagesRequest	mode === "adk-sse"	branch	wire format: only the ADK server reads X-API-Key
+lib/sse/use-chat-options.ts	prepareSendMessagesRequest	mode === "adk-sse" && apiKey	branch	wire format: only the ADK server reads X-API-Key, and it is left out when none is configured
+lib/sse/use-chat-options.ts	prepareSendMessagesRequest	restOptions.headers || {}	branch	AI SDK format: the headers of a request are optional
+lib/tool-utils.ts	getFrontendExecuteToolsByCategory	tool.category === category	branch	lookup: picks the registered tools of a category

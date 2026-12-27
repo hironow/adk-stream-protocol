@@ -82,16 +82,28 @@ ci: verify
 core-shell-gate:
     {{CORE_SHELL_GATE}} -lang python -module . \
         -core adk_stream_protocol/core \
-        -shell adk_stream_protocol/transport/bidi_event_sender.py \
-        -shell adk_stream_protocol/transport/bidi_event_receiver.py \
-        -shell adk_stream_protocol/tools/approval_queue.py \
+        -shell adk_stream_protocol/transport \
+        -shell adk_stream_protocol/tools \
+        -shell adk_stream_protocol/adk \
+        -shell adk_stream_protocol/ags/_internal \
+        -shell adk_stream_protocol/ags/remote_mcp.py \
+        -shell adk_stream_protocol/ags/runner.py \
+        -shell adk_stream_protocol/protocol/id_mapper.py \
+        -shell adk_stream_protocol/utils.py \
         -decisions adk_stream_protocol/shell-decisions.txt
     {{CORE_SHELL_GATE}} -lang ts -module . \
         -core lib/core \
+        -shell lib/sse \
+        -shell lib/hooks \
         -shell lib/send-automatically-when.ts \
+        -shell lib/tool-utils.ts \
         -shell lib/bidi/send-automatically-when.ts \
-        -shell lib/sse/send-automatically-when.ts \
+        -shell lib/bidi/use-chat-options.ts \
+        -shell lib/bidi/event_sender.ts \
+        -shell lib/chunk_logs/chunk-logging-transport.ts \
         -shell components/rate-limit-error.tsx \
+        -shell components/image-display.tsx \
+        -shell app/layout.tsx \
         -decisions lib/shell-decisions.txt
 
 # Flip each condition of the core, and fail when no test notices
