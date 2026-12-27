@@ -19,7 +19,7 @@ import pytest
 from google.adk.events import Event
 from google.genai import types
 
-from adk_stream_protocol import FrontendToolDelegate, SseEventStreamer
+from adk_stream_protocol import ChatMessage, FrontendToolDelegate, SseEventStreamer
 
 
 @pytest.mark.asyncio
@@ -87,3 +87,28 @@ async def test_sse_confirmation_should_send_tool_input_events_for_original_tool(
         "Frontend needs tool args and name before receiving result.\n"
         f"Sent events: {sent_events[:5]}..."
     )
+
+
+@pytest.mark.asyncio
+async def test_the_server_knows_which_tool_a_result_of_the_page_belongs_to() -> None:
+    # given: a call that went to the page
+    delegate = FrontendToolDelegate()
+    call = types.FunctionCall(id="call-1", name="get_location", args={})
+    content = types.Content(role="model", parts=[types.Part(function_call=call)])
+
+    async def live_events():
+        yield Event(author="model", content=content)
+
+    async for _ in SseEventStreamer(frontend_delegate=delegate).stream_events(live_events()):
+        pass
+
+    # when: the page answers with the ID of the call only
+    result = {"type": "tool-result", "toolCallId": "call-1", "result": {"latitude": 35.6}}
+    message = ChatMessage.model_validate({"role": "user", "content": [result]})
+    answer = message.to_adk_content(id_mapper=delegate._id_mapper, delegate=delegate)
+
+    # then
+    assert answer.parts is not None
+    assert [part.function_response for part in answer.parts] == [
+        types.FunctionResponse(id="call-1", name="get_location", response={"latitude": 35.6})
+    ]

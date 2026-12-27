@@ -32,7 +32,7 @@ from adk_stream_protocol.protocol.stream_protocol import (
     stream_adk_to_ai_sdk,
 )
 from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
-from adk_stream_protocol.transport._utils import ensure_session_state_key
+from adk_stream_protocol.transport._utils import ensure_session_state_key, register_call
 from adk_stream_protocol.utils import _parse_sse_event_data
 
 
@@ -220,22 +220,7 @@ class BidiEventSender:
         Returns:
             True if sent successfully, False if send failed (B3: graceful error handling)
         """
-        # Log event types for debugging
-        if sse_event.startswith("data:"):
-            match _parse_sse_event_data(sse_event):
-                case Ok(event_data):
-                    event_type = event_data.get("type", "unknown")
-                    # Detailed logging moved to send_events loop
-
-                    # Register function_call.id mapping for frontend delegate tools
-                    if event_type == "tool-input-available":
-                        tool_name = event_data.get("toolName")
-                        tool_call_id = event_data.get("toolCallId")
-                        if tool_name and tool_call_id:
-                            self._delegate.set_function_call_id(tool_name, tool_call_id)
-                            logger.debug(
-                                f"[BIDI-SEND] Registered mapping: {tool_name} → {tool_call_id}"
-                            )
+        register_call(self._delegate, sse_event)
 
         # Send to WebSocket with error handling (B3: log but don't crash for non-disconnect errors)
         try:

@@ -17,10 +17,9 @@ from typing import Any
 
 from loguru import logger
 
-from adk_stream_protocol.ags import Ok
 from adk_stream_protocol.protocol.stream_protocol import stream_adk_to_ai_sdk
 from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
-from adk_stream_protocol.utils import _parse_sse_event_data
+from adk_stream_protocol.transport._utils import register_call
 
 
 class SseEventStreamer:
@@ -83,21 +82,7 @@ class SseEventStreamer:
         ):
             event_count += 1
 
-            # Register function_call.id mapping for frontend delegate tools
-            if sse_event.startswith("data:"):
-                match _parse_sse_event_data(sse_event):
-                    case Ok(event_data):
-                        event_type = event_data.get("type")
-
-                        if event_type == "tool-input-available":
-                            tool_name = event_data.get("toolName")
-                            tool_call_id = event_data.get("toolCallId")
-                            if tool_name and tool_call_id:
-                                self._delegate.set_function_call_id(tool_name, tool_call_id)
-                                logger.debug(
-                                    f"[SSE] Registered mapping: {tool_name} → {tool_call_id}"
-                                )
-
+            register_call(self._delegate, sse_event)
             yield sse_event
 
         logger.info(f"[SSE] Streamed {event_count} events to client")

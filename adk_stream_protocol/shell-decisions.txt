@@ -65,13 +65,6 @@ adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in
 adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	event_type in [\n                    "tool-input-start",\n                    "tool-input-available",\n                    "tool-output-available",\n                ]	nesting	log: picks which converted events are logged; approval_step decides what is sent
 adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	not sse_event.startswith("data:")	branch	log: picks which converted events are logged; approval_step decides what is sent
 adk_stream_protocol/transport/bidi_event_sender.py	_log_sse_output	not sse_event.startswith("data:") or "DONE" in sse_event	branch	log: picks which converted events are logged; approval_step decides what is sent
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	_parse_sse_event_data(sse_event)	nesting	an event that cannot be parsed has no ID to register, and is sent as it is
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	_parse_sse_event_data(sse_event)	switch	an event that cannot be parsed has no ID to register, and is sent as it is
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	event_type == "tool-input-available"	branch	ID registration: a call is registered when its input is complete, not already at tool-input-start
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	event_type == "tool-input-available"	nesting	ID registration: a call is registered when its input is complete, not already at tool-input-start
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	sse_event.startswith("data:")	branch	SSE format: only data lines carry an event
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	tool_name and tool_call_id	branch	ID registration: both fields come from JSON and may be missing
-adk_stream_protocol/transport/bidi_event_sender.py	_send_sse_event	tool_name and tool_call_id	nesting	ID registration: both fields come from JSON and may be missing
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	branch	acts on approval_step's answer, which _handle_confirmation_if_needed returns
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	should_send_now	nesting	acts on approval_step's answer, which _handle_confirmation_if_needed returns
 adk_stream_protocol/transport/bidi_event_sender.py	send_events	sse_event.strip() == "data: [DONE]"	branch	log: marks the end of a turn in the log

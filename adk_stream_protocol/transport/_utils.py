@@ -1,13 +1,17 @@
 """
 Transport layer utility functions.
 
-Shared utilities for BidiEventReceiver and BidiEventSender.
+Shared utilities for BidiEventReceiver, BidiEventSender and SseEventStreamer.
 """
 
 from typing import Any
 
 from google.adk.sessions import Session
 from loguru import logger
+
+from adk_stream_protocol.ags import Ok
+from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
+from adk_stream_protocol.utils import _parse_sse_event_data
 
 
 def log_implementation_gap(context: str, **details: Any) -> None:
@@ -41,3 +45,13 @@ def ensure_session_state_key(session: Session, key: str, default: Any) -> None:
     """
     if key not in session.state:
         session.state[key] = default
+
+
+def register_call(delegate: FrontendToolDelegate, sse_event: str) -> None:
+    """Tell the delegate the ID of a complete tool call that goes to the page."""
+    match _parse_sse_event_data(sse_event):
+        case Ok(
+            {"type": "tool-input-available", "toolName": str(tool), "toolCallId": str(call_id)}
+        ):
+            delegate.set_function_call_id(tool, call_id)
+            logger.debug(f"Registered mapping: {tool} → {call_id}")
