@@ -87,45 +87,6 @@ async def test_handle_event_logs_warning_for_unknown_type() -> None:
 
 
 @pytest.mark.asyncio
-@patch("adk_stream_protocol.transport.bidi_event_receiver.sync_conversation_history_to_session")
-@patch("adk_stream_protocol.transport.bidi_event_receiver.process_chat_message_for_bidi")
-async def test_handle_message_event_syncs_history(mock_process, mock_sync) -> None:
-    """handle_message_event() should sync conversation history when messages present."""
-    # given
-    mock_session = create_mock_session()
-    mock_session.id = "session-123"
-    mock_runner = Mock()
-    mock_runner.session_service = Mock()
-
-    handler = BidiEventReceiver(
-        session=mock_session,
-        frontend_delegate=Mock(),
-        live_request_queue=Mock(),
-        bidi_agent_runner=mock_runner,
-    )
-
-    # Mock return values
-    mock_process.return_value = ([], None)  # No blobs, no text
-    mock_sync.return_value = None
-
-    event = {
-        "type": "message",
-        "version": "1.0",
-        "messages": [{"role": "user", "content": [{"type": "text", "text": "Hello"}]}],
-    }
-
-    # when
-    await handler._handle_message_event(event)
-
-    # then
-    mock_sync.assert_called_once()
-    call_kwargs = mock_sync.call_args.kwargs
-    assert call_kwargs["session"] is mock_session
-    assert call_kwargs["session_service"] is mock_runner.session_service
-    assert call_kwargs["current_mode"] == "BIDI"
-
-
-@pytest.mark.asyncio
 @patch("adk_stream_protocol.transport.bidi_event_receiver.process_chat_message_for_bidi")
 async def test_handle_message_event_sends_image_blobs(mock_process) -> None:
     """handle_message_event() should send image blobs via send_realtime()."""
@@ -566,34 +527,6 @@ async def test_handle_message_event_with_process_chat_error_raises() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_message_event_with_sync_history_error_raises() -> None:
-    """handle_message_event() should propagate sync_conversation_history errors."""
-    # given
-    mock_session = create_mock_session()
-    mock_runner = Mock()
-    handler = BidiEventReceiver(
-        session=mock_session,
-        frontend_delegate=Mock(),
-        live_request_queue=Mock(),
-        bidi_agent_runner=mock_runner,
-    )
-
-    event = {
-        "type": "message",
-        "version": "1.0",
-        "messages": [{"role": "user", "content": "test"}],
-    }
-
-    # when/then
-    with patch(
-        "adk_stream_protocol.transport.bidi_event_receiver.sync_conversation_history_to_session",
-        side_effect=RuntimeError("Session sync failed"),
-    ):
-        with pytest.raises(RuntimeError, match="Session sync failed"):
-            await handler._handle_message_event(event)
-
-
-@pytest.mark.asyncio
 async def test_handle_message_event_with_send_content_error_raises() -> None:
     """handle_message_event() should propagate queue.send_content() errors."""
     # given
@@ -766,6 +699,6 @@ async def test_handle_message_event_with_invalid_messages_format() -> None:
     # Invalid message: not a dict
     event = {"type": "message", "version": "1.0", "messages": ["not_a_dict"]}
 
-    # when/then - should raise error when converting to ChatMessage
-    with pytest.raises(TypeError):
+    # when/then - should raise error when reading the message
+    with pytest.raises(AttributeError):
         await handler._handle_message_event(event)

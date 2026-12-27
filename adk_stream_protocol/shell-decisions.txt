@@ -29,8 +29,8 @@ adk_stream_protocol/transport/bidi_event_receiver.py	_handle_legacy_mode_approva
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	has_function_response	branch	routing: function responses and other content have different handlers; the converter never puts both in one Content
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	has_function_response	nesting	routing: function responses and other content have different handlers; the converter never puts both in one Content
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	hasattr(part, "function_response") and part.function_response	branch	ADK format: a Part holds one of several payloads; this looks for the FunctionResponse
-adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	messages	branch	wire format: an event without messages has no history to sync
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	not queue_operation_performed	branch	log: reports an event that reached no queue
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	self._untold_messages is None	branch	order of the events: only the first message of a connection carries messages that this model has not seen
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content	branch	the converter returns None without a text or tool part; images were sent above
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content is not None	branch	log: a field of the report about an event that reached no queue
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content.parts or []	branch	ADK format: Content.parts is optional

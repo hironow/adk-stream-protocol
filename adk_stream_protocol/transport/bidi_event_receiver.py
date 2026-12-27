@@ -7,7 +7,7 @@ converting them to ADK format for the Live API.
 Responsibilities:
 - Receive incoming WebSocket events (message, interrupt, audio_control, audio_chunk, tool_result)
 - Convert message format (AI SDK v6 → ADK)
-- Synchronize conversation history
+- Tell the model the conversation that the page showed before this connection
 - Coordinate tool confirmation flow with FrontendToolDelegate
 - Process audio streaming (PCM audio chunks)
 
@@ -18,16 +18,16 @@ import base64
 from typing import Any
 
 from google.adk.agents import LiveRequestQueue
+from google.adk.events import Event
 from google.adk.runners import Runner
 from google.adk.sessions import Session
 from google.genai import types
 from loguru import logger
 
-from adk_stream_protocol.adk.session import Event as AdkEvent
-from adk_stream_protocol.adk.session import sync_conversation_history_to_session
 from adk_stream_protocol.ags.tools import execute_get_location, execute_process_payment
 from adk_stream_protocol.core.approval import is_approved, rejection_result
 from adk_stream_protocol.logging_config import content_for_log
+from adk_stream_protocol.protocol.earlier_conversation import earlier_files, message_after_earlier
 from adk_stream_protocol.protocol.message_types import ChatMessage, process_chat_message_for_bidi
 from adk_stream_protocol.tools.approval_queue import ApprovalQueue
 from adk_stream_protocol.tools.frontend_tool_service import FrontendToolDelegate
@@ -70,6 +70,8 @@ class BidiEventReceiver:
         self._delegate = frontend_delegate
         self._live_request_queue = live_request_queue
         self._ag_runner = bidi_agent_runner
+        # What the page showed before its first message; empty as soon as the model knows it
+        self._untold_messages: list[ChatMessage] | None = None
 
         # Setup approval queue for BLOCKING tools (BIDI Blocking Mode)
         approval_queue = ApprovalQueue()
@@ -122,12 +124,11 @@ class BidiEventReceiver:
         Handle 'message' event: chat messages with text/images/tool responses.
 
         Steps:
-        1. Sync conversation history (BUG-006 fix)
-        2. Process AI SDK v6 message format → ADK format
-        3. Separate image blobs from text parts
-        4. Send images via send_realtime()
-        5. Handle FunctionResponse specially (append to session history)
-        6. Send regular text via send_content()
+        1. Process AI SDK v6 message format → ADK format
+        2. Separate image blobs from text parts
+        3. Send images via send_realtime(), the earlier ones of the page first
+        4. Handle FunctionResponse specially (append to session history)
+        5. Send regular text via send_content(), the first after the conversation above it
         """
         # Flat structure: payload fields at same level as metadata
         # Create message_data dict for process_chat_message_for_bidi compatibility
@@ -141,21 +142,6 @@ class BidiEventReceiver:
         # Track whether any queue operation was performed
         queue_operation_performed = False
 
-        # BUG-006 FIX: Sync history for BIDI mode
-        # When switching from Gemini Direct or ADK SSE to BIDI
-        messages = message_data.get("messages", [])
-        if messages:
-            # Convert to ChatMessage objects for sync function
-            chat_messages = [ChatMessage(**msg) for msg in messages]
-
-            # Sync conversation history
-            await sync_conversation_history_to_session(
-                session=self._session,
-                session_service=self._ag_runner.session_service,
-                messages=chat_messages,
-                current_mode="BIDI",
-            )
-
         # Process AI SDK v6 message format → ADK format
         # Separates image blobs from text parts (Live API requirement)
         # Tool confirmations handled in ChatMessage.to_adk_content()
@@ -163,6 +149,10 @@ class BidiEventReceiver:
         image_blobs, text_content = process_chat_message_for_bidi(
             message_data, id_mapper=self._delegate._id_mapper
         )
+
+        if self._untold_messages is None:
+            self._untold_messages = [ChatMessage(**msg) for msg in message_data["messages"][:-1]]
+            image_blobs = [*earlier_files(self._untold_messages), *image_blobs]
 
         # Send images/videos to ADK LiveRequestQueue
         for blob in image_blobs:
@@ -188,8 +178,11 @@ class BidiEventReceiver:
                 queue_operation_performed = True
             else:
                 # Regular text messages go through LiveRequestQueue
+                # In the turn of the user: gemini-live-1 rejects turns with the role "model"
                 logger.info("[BIDI] Sending regular text via send_content()")
-                self._live_request_queue.send_content(text_content)
+                message = message_after_earlier(text_content, self._untold_messages)
+                self._untold_messages = []
+                self._live_request_queue.send_content(message)
                 queue_operation_performed = True
 
         # Detect implementation gaps: event received but no queue operation performed
@@ -242,7 +235,7 @@ class BidiEventReceiver:
 
                 # For non-confirmation tools, add to session history
                 logger.info(f"[BIDI] Adding {func_resp.name} FunctionResponse to session history")
-                event = AdkEvent(author="user", content=text_content)
+                event = Event(author="user", content=text_content)
                 await self._ag_runner.session_service.append_event(self._session, event)
                 logger.info(f"[BIDI] ✓ Added {func_resp.name} FunctionResponse to session history")
 

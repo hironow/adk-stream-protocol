@@ -1,5 +1,6 @@
 """The model knows the conversation that the page shows, and nothing else."""
 
+import asyncio
 import json
 import uuid
 from typing import Any
@@ -10,8 +11,9 @@ from google.genai import types
 
 import server
 from adk_stream_protocol.protocol.earlier_conversation import NEW_MESSAGE_MARK
+from fake import gemini
 from fake.gemini import FakeGemini
-from tests.utils.page import Message, answered_in_the_page, post, tool_results, user
+from tests.utils.page import LivePage, Message, answered_in_the_page, post, tool_results, user
 
 
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -158,3 +160,99 @@ def test_sse_mode_takes_an_approval_in_a_chat_with_an_earlier_part(
 
     # then
     assert [result["success"] for result in tool_results(events)] == [True]
+
+
+@pytest.fixture
+def heard(monkeypatch: pytest.MonkeyPatch) -> list[types.Content | types.Blob]:
+    """Everything that the live model heard, in the order in which it came."""
+    received: list[types.Content | types.Blob] = []
+    connection = gemini._FakeLiveConnection
+    send_content, send_realtime = connection.send_content, connection.send_realtime
+
+    async def recorded_content(self: Any, content: types.Content) -> None:
+        received.append(content)
+        await send_content(self, content)
+
+    async def recorded_realtime(self: Any, blob: types.Blob) -> None:
+        received.append(blob)
+        await send_realtime(self, blob)
+
+    monkeypatch.setattr(connection, "send_content", recorded_content)
+    monkeypatch.setattr(connection, "send_realtime", recorded_realtime)
+    return received
+
+
+def test_bidi_mode_tells_what_another_mode_put_on_the_page(
+    client: TestClient, heard: list[types.Content | types.Blob]
+) -> None:
+    # given
+    conversation = [*EARLIER, {"id": "1", "role": "user", "parts": [PHOTO]}]
+
+    # when
+    with client.websocket_connect("/live") as websocket:
+        page = LivePage(websocket)
+        page.send(*conversation, user("What is my name?"))
+        page.receive_until("[DONE]")
+
+    # then
+    photo, message = heard
+    assert isinstance(photo, types.Blob)
+    assert isinstance(message, types.Content)
+    assert message.role == "user"
+    (part,) = message.parts or []
+    text = part.text or ""
+    assert text.count("My name is Hanako") == 1
+    assert text.count("Hello Hanako") == 1
+    assert '"file": "cat.png"' in text
+    assert text.endswith(f"{NEW_MESSAGE_MARK}\nWhat is my name?")
+
+
+def test_bidi_mode_tells_it_only_once(
+    client: TestClient, heard: list[types.Content | types.Blob]
+) -> None:
+    with client.websocket_connect("/live") as websocket:
+        # given
+        page = LivePage(websocket)
+        conversation = [*EARLIER, user("What is my name?")]
+        page.send(*conversation)
+        page.receive_until("[DONE]")
+
+        # when
+        page.send(*conversation, assistant("Hanako"), user("Thank you"))
+        page.receive_until("[DONE]")
+
+    # then
+    _, second = heard
+    assert second == types.Content(role="user", parts=[types.Part(text="Thank you")])
+
+
+def test_bidi_mode_keeps_each_message_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # given
+    sessions = []
+    open_session = server.get_or_create_session
+
+    async def recorded_session(*arguments: Any, **named: Any) -> Any:
+        sessions.append(await open_session(*arguments, **named))
+        return sessions[-1]
+
+    monkeypatch.setattr(server, "get_or_create_session", recorded_session)
+
+    # when
+    with client.websocket_connect("/live") as websocket:
+        page = LivePage(websocket)
+        page.send(user("What is my name?"))
+        page.receive_until("[DONE]")
+        page.send(user("What is my name?"), assistant("Hanako"), user("Thank you"))
+        page.receive_until("[DONE]")
+
+    # then
+    (session,) = sessions
+    names = {"app_name": session.app_name, "user_id": session.user_id, "session_id": session.id}
+    stored = asyncio.run(server.bidi_agent_runner.session_service.get_session(**names))
+    assert stored
+    contents = [event.content for event in stored.events if event.content]
+    text = text_of([part for content in contents for part in content.parts or []])
+    assert text.count("What is my name?") == 1
+    assert text.count("Thank you") == 1
