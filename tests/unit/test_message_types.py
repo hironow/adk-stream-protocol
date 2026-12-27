@@ -382,6 +382,25 @@ class TestAdkRequestConfirmationConversion:
         assert function_response.name == "adk_request_confirmation"
         assert function_response.response == {"confirmed": False}
 
+    @pytest.mark.parametrize("verdict", ["denied", "true", 1, {"approved": True}, None])
+    def test_only_true_approves_in_the_old_confirmation_format(self, verdict):
+        """The verdict is unchecked JSON of the client, and ADK reads 1 and "true" as a yes."""
+        # given
+        part = ToolUsePart(
+            type="tool-adk_request_confirmation",
+            tool_call_id="call-456",
+            tool_name="adk_request_confirmation",
+            args={},
+            state=ToolCallState.OUTPUT_AVAILABLE,
+            output={"confirmed": verdict},
+        )
+
+        # when
+        content = ChatMessage(role="user", parts=[part]).to_adk_content()
+
+        # then
+        assert content.parts[0].function_response.response == {"confirmed": False}
+
     def test_adk_request_confirmation_with_none_output_should_skip(self):
         """Should skip when output is None."""
         # given

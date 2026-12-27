@@ -43,7 +43,7 @@ from loguru import logger
 from PIL import Image
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from adk_stream_protocol.core.approval import holds_approval_and_result
+from adk_stream_protocol.core.approval import holds_approval_and_result, is_approved
 from adk_stream_protocol.logging_config import content_for_log
 
 
@@ -504,11 +504,11 @@ class ChatMessage(BaseModel):
         # Handle adk_request_confirmation tool outputs (special case for confirmation data)
         if part.tool_name == "adk_request_confirmation":
             # Extract confirmed directly from output (no toolConfirmation wrapper)
-            confirmed = part.output.get("confirmed", False)
+            confirmed = is_approved(part.output.get("confirmed"))
 
             logger.info(
                 f"[ADK Confirmation] Converting AI SDK tool output to ADK FunctionResponse "
-                f"(id={part.tool_call_id}, confirmed={content_for_log(confirmed)})"
+                f"(id={part.tool_call_id}, confirmed={confirmed})"
             )
 
             # Create ADK FunctionResponse for adk_request_confirmation
