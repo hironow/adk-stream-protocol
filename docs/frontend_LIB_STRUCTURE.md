@@ -14,7 +14,6 @@ lib/
 ├── audio-recorder.ts            # ADK PCM Recording
 ├── audio-worklet-manager.ts     # AudioWorklet Lifecycle
 ├── build-use-chat-options.ts    # Mode Dispatcher
-├── file-reader-utils.ts         # File Upload Utilities
 ├── use-audio-recorder.ts        # ADK Audio Hook
 ├── utils.ts                     # General Utilities
 └── tests/                       # Tests
