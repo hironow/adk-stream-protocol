@@ -18,6 +18,8 @@ from google.genai import types
 
 
 _GREETING = "偽モデルの応答です。"
+# Written again, not imported: the package loads this file, so this file cannot load the package
+_NEW_MESSAGE_MARK = "The new message of the user:"
 _PLACES = {"東京": "Tokyo", "サンフランシスコ": "San Francisco", "パリ": "Paris"}
 # Each look-behind starts a word only once: without it a long text takes minutes
 _NAME = r"(?P<name>(?<![A-Za-z])[A-Za-z]+|(?<![一-龥])[一-龥]+|(?<![ァ-ヶー])[ァ-ヶー]+)"
@@ -137,7 +139,8 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._responses.put_nowait(LlmResponse(model_version=self._model, **response))
 
 
-def _requested_calls(text: str) -> list[types.FunctionCall]:
+def _requested_calls(prompt: str) -> list[types.FunctionCall]:
+    text = prompt.partition(f"\n{_NEW_MESSAGE_MARK}\n")[2] or prompt
     calls: list[tuple[str, dict[str, Any]]] = []
     if re.search(r"天気|weather", text, re.IGNORECASE):
         places = [en for ja, en in _PLACES.items() if ja in text or en in text]

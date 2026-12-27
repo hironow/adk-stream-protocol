@@ -9,6 +9,7 @@ These functions are used by both ADK SSE and ADK BIDI modes.
 from typing import Any
 
 from google.adk.events import Event
+from google.adk.sessions.base_session_service import GetSessionConfig
 from loguru import logger
 
 from adk_stream_protocol.logging_config import error_for_log
@@ -130,7 +131,8 @@ async def get_or_create_session(
         agent_runner: ADK agent runner instance
         app_name: Application name (default: "agents")
         connection_signature: Optional signature to create unique session per connection.
-                            Should be UUID v4 to prevent collisions.
+                            BIDI mode: a UUID v4 of the server, one per WebSocket.
+                            SSE mode: the ID of the chat, which the page makes when it opens one.
 
     Returns:
         Session object
@@ -157,6 +159,20 @@ async def get_or_create_session(
     session = await _create_adk_session(agent_runner, app_name, user_id, session_id)
     _session_store.set_session(session_id, session)
     return session
+
+
+async def has_conversation(session: Any, agent_runner: Any) -> bool:
+    """Whether the model of the session already took part in a conversation.
+
+    The stored session tells it: ADK does not add its events to the object that it gave us.
+    """
+    stored = await agent_runner.session_service.get_session(
+        app_name=session.app_name,
+        user_id=session.user_id,
+        session_id=session.id,
+        config=GetSessionConfig(num_recent_events=1),
+    )
+    return bool(stored and stored.events)
 
 
 async def sync_conversation_history_to_session(

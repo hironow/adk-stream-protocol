@@ -68,8 +68,13 @@ from adk_stream_protocol import (  # noqa: E402
 )
 
 # Private imports (internal implementation details)
-from adk_stream_protocol.adk.session import clear_sessions, get_or_create_session  # noqa: E402
+from adk_stream_protocol.adk.session import (  # noqa: E402
+    clear_sessions,
+    get_or_create_session,
+    has_conversation,
+)
 from adk_stream_protocol.core.reply import continued_message_id  # noqa: E402
+from adk_stream_protocol.protocol.earlier_conversation import first_message_of_chat  # noqa: E402
 from adk_stream_protocol.testing.chunk_logger import chunk_logger  # noqa: E402
 from adk_stream_protocol.tools.confirmation_service import (  # noqa: E402
     ConfirmationDelegate,
@@ -177,13 +182,12 @@ class ChatRequest(BaseModel):
     Frontend (AI SDK v6 useChat) sends requests matching the sendMessages interface:
     {
       "messages": UIMessage[],           // Full conversation history (required)
-      "chatId": string,                  // Unique chat session ID (optional)
+      "id": string,                      // The chat: each one has a session of its own (optional)
       "trigger": "submit-message" | "regenerate-message",  // Optional
       "messageId": string | undefined    // Message to regenerate (optional)
     }
 
-    Note: AI SDK v6's DefaultChatTransport (SSE mode) may send only messages field.
-    BIDI mode explicitly sends all fields via MessageEvent.
+    Requests without an ID share one session per user.
 
     Validation:
     - messages array must not be empty
@@ -191,7 +195,7 @@ class ChatRequest(BaseModel):
     """
 
     messages: list[ChatMessage]
-    chatId: str | None = None  # Optional - for compatibility with BIDI mode  # noqa: N815
+    id: str | None = None
     trigger: Literal["submit-message", "regenerate-message"] | None = None
     messageId: str | None = None  # noqa: N815
 
@@ -305,9 +309,9 @@ async def stream(  # noqa: C901, PLR0915
     Transaction Script Pattern:
     1. Validate API key (via dependency injection)
     2. Validate input messages
-    3. Get or create session
-    4. Sync conversation history (mode switching support)
-    5. Create ADK message content from latest message
+    3. Get or create the session of the chat
+    4. Create ADK message content from latest message
+    5. In a new chat, add the conversation that the page already shows
     6. Run ADK agent in streaming mode
     7. Convert ADK events to AI SDK format and stream
 
@@ -360,7 +364,9 @@ async def stream(  # noqa: C901, PLR0915
         # Get user ID derived from API key (ensures user isolation)
         user_id = _get_user(api_key)
         # App-based runner requires app_name to match the App's name
-        session = await get_or_create_session(user_id, sse_agent_runner, "adk_assistant_app_sse")
+        session = await get_or_create_session(
+            user_id, sse_agent_runner, "adk_assistant_app_sse", connection_signature=request.id
+        )
         logger.info(f"[/stream] Session ID: {session.id}")
 
         # Get or create session-specific frontend delegate
@@ -387,6 +393,10 @@ async def stream(  # noqa: C901, PLR0915
         )
         if message_content is None:
             return
+        if request.messages[-1].role == "user" and not await has_conversation(
+            session, sse_agent_runner
+        ):
+            message_content = first_message_of_chat(message_content, request.messages[:-1])
 
         logger.info("[/stream] ===== ADK INPUT (new_message) =====")
         logger.info(f"[/stream] role: {message_content.role}")

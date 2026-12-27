@@ -53,9 +53,9 @@ def spoken(events: list[Event]) -> str:
     return "".join(event["delta"] for event in events if event["type"] == "text-delta")
 
 
-def post(client: TestClient, *messages: Message) -> list[Event]:
+def post(client: TestClient, *messages: Message, chat: str | None = None) -> list[Event]:
     response = client.post(
-        "/stream", json={"messages": messages}, headers={"X-API-Key": server.API_KEY}
+        "/stream", json={"id": chat, "messages": messages}, headers={"X-API-Key": server.API_KEY}
     )
     lines = [line.removeprefix("data: ") for line in response.text.splitlines() if line]
     return [json.loads(line) for line in lines if line != "[DONE]"]

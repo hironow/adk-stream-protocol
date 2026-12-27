@@ -237,12 +237,13 @@ class ToolUsePart(BaseModel):
     type: str  # e.g., "tool-web_search", "tool-change_bgm", or "tool-use"
     tool_call_id: str = Field(alias="toolCallId")
     tool_name: str | None = Field(default=None, alias="toolName")
-    args: dict[str, Any] | None = None  # AI SDK v6: "input"
+    args: Any = Field(default=None, alias="input")
     state: ToolCallState
     approval: ToolApproval | None = (
         None  # Present when state="approval-requested" or "approval-responded"
     )
-    output: dict[str, Any] | None = None  # Present when state="output-available"
+    output: Any = None  # Present when state="output-available"
+    error_text: str | None = Field(default=None, alias="errorText")  # with state="output-error"
 
     def model_post_init(self, __context: Any) -> None:
         """Derive tool_name from type if not provided."""
