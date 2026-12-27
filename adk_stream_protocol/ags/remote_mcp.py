@@ -1,6 +1,5 @@
 """Tools of a remote MCP server, reached over Streamable HTTP."""
 
-import re
 from urllib.parse import urlsplit
 
 from google.adk.agents.readonly_context import ReadonlyContext
@@ -9,11 +8,11 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnecti
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from google.genai import types
 
+from adk_stream_protocol.core.bearer_auth import bearer_error
+
 
 # No tool of this app has a name that starts like this
 REMOTE_TOOL_PREFIX = "mcp_"
-
-_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def bearer_headers(url: str, token: str | None) -> dict[str, str] | None:
@@ -21,17 +20,14 @@ def bearer_headers(url: str, token: str | None) -> dict[str, str] | None:
     Return the headers that carry the token to `url`, or None without a token.
 
     Raises:
-        ValueError: If others could read the token on its way, or if no header can carry it.
-            The HTTP library would show such a token in its error, so this one does not.
+        ValueError: If the token must not go to this server.
     """
     token = (token or "").strip()
     if not token:
         return None
-    if not re.fullmatch(r"[!-~]+", token):
-        raise ValueError("The bearer token has a character that a header cannot carry")
     target = urlsplit(url)
-    if target.scheme != "https" and target.hostname not in _LOOPBACK_HOSTS:
-        raise ValueError("A bearer token needs an https URL, or a server on this machine")
+    if error := bearer_error(token, target.scheme, target.hostname):
+        raise ValueError(error)
     return {"Authorization": f"Bearer {token}"}
 
 
