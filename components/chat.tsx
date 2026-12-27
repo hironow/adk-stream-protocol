@@ -11,6 +11,7 @@ import {
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
 import { endOfOpenCall } from "@/lib/core/open-call";
+import { PICTURE_TYPES, pictureError } from "@/lib/core/picture";
 import { decideToolStart } from "@/lib/core/tool-start";
 import { toolOutput, useToolExecutors } from "@/lib/hooks/use-tool-executors";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
@@ -43,6 +44,7 @@ export function Chat({
   const [input, setInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [interrupted, setInterrupted] = useState(false);
   const [showAudioCompletion, setShowAudioCompletion] = useState(false);
   const audioCompletionTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -208,15 +210,29 @@ export function Chat({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviewUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+    if (!file) return;
+    // A browser reports no change when the user chooses the file that the input still holds
+    e.target.value = "";
+
+    const refusal = pictureError(file);
+    setFileError(refusal);
+    setSelectedFile(refusal ? null : file);
   };
+
+  // The preview belongs to the selected file: a read that ends after a change shows nothing
+  useEffect(() => {
+    setPreviewUrl(null);
+    if (!selectedFile) return;
+    let isSelected = true;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (isSelected) setPreviewUrl(reader.result as string);
+    };
+    reader.readAsDataURL(selectedFile);
+    return () => {
+      isSelected = false;
+    };
+  }, [selectedFile]);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -225,6 +241,7 @@ export function Chat({
     // Cleared before the file is read, so that a second submit has nothing left to send
     setInput("");
     setSelectedFile(null);
+    setFileError(null);
 
     if (selectedFile) {
       const reader = new FileReader();
@@ -241,8 +258,6 @@ export function Chat({
             },
           ],
         });
-        // Only now: the preview may have come from a read that ended after the submit
-        setPreviewUrl(null);
       };
       reader.readAsDataURL(selectedFile);
     } else {
@@ -566,10 +581,7 @@ export function Chat({
             />
             <button
               type="button"
-              onClick={() => {
-                setSelectedFile(null);
-                setPreviewUrl(null);
-              }}
+              onClick={() => setSelectedFile(null)}
               aria-label="Remove attached image"
               style={{
                 position: "absolute",
@@ -588,6 +600,11 @@ export function Chat({
             </button>
           </div>
         )}
+        {fileError && (
+          <div role="alert" style={{ fontSize: "0.875rem", color: "#fca5a5" }}>
+            {fileError}
+          </div>
+        )}
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <label
             htmlFor="image-upload"
@@ -604,7 +621,7 @@ export function Chat({
             <input
               id="image-upload"
               type="file"
-              accept="image/*"
+              accept={PICTURE_TYPES.join(",")}
               onChange={handleFileChange}
               style={{ display: "none" }}
               aria-label="Upload an image file"
