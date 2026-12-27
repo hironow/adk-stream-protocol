@@ -13,7 +13,9 @@
 // Tool Name Extraction
 // ============================================================================
 
-export { extractToolName } from "./core/tool-name";
+import { extractToolName } from "./core/tool-name";
+
+export { extractToolName };
 
 /**
  * Extract tool name from type string only.
@@ -26,10 +28,7 @@ export { extractToolName } from "./core/tool-name";
  * extractToolNameFromType("text") // "text"
  */
 export function extractToolNameFromType(type: string): string {
-  if (type.startsWith("tool-")) {
-    return type.slice(5);
-  }
-  return type;
+  return extractToolName({ type }, type);
 }
 
 /**
