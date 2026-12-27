@@ -222,6 +222,10 @@ export function Chat({
     e.preventDefault();
     if (!input.trim() && !selectedFile) return;
 
+    // Cleared before the file is read, so that a second submit has nothing left to send
+    setInput("");
+    setSelectedFile(null);
+
     if (selectedFile) {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -237,14 +241,12 @@ export function Chat({
             },
           ],
         });
-        setInput("");
-        setSelectedFile(null);
+        // Only now: the preview may have come from a read that ended after the submit
         setPreviewUrl(null);
       };
       reader.readAsDataURL(selectedFile);
     } else {
       sendMessage({ text: input });
-      setInput("");
     }
   };
 
