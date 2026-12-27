@@ -18,7 +18,6 @@ import base64
 from typing import Any
 
 from google.adk.agents import LiveRequestQueue
-from google.adk.runners import Runner
 from google.adk.sessions import Session
 from google.genai import types
 from loguru import logger
@@ -49,7 +48,6 @@ class BidiEventReceiver:
         session: Session,
         frontend_delegate: FrontendToolDelegate,
         live_request_queue: LiveRequestQueue,
-        bidi_agent_runner: Runner,
     ) -> None:
         """
         Initialize BIDI event handler.
@@ -58,7 +56,6 @@ class BidiEventReceiver:
             session: ADK Session object (also provides access to shared state)
             frontend_delegate: Frontend tool delegate for tool execution
             live_request_queue: ADK LiveRequestQueue for sending data to Live API
-            bidi_agent_runner: ADK Runner with session_service
 
         Note:
             Tool execution deferral state is accessed via session.state["pending_confirmations"]
@@ -67,7 +64,6 @@ class BidiEventReceiver:
         self._session = session
         self._delegate = frontend_delegate
         self._live_request_queue = live_request_queue
-        self._ag_runner = bidi_agent_runner
         # What the page showed before its first message; empty as soon as the model knows it
         self._untold_messages: list[ChatMessage] | None = None
 

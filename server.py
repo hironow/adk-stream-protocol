@@ -621,7 +621,6 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         session=session,
         frontend_delegate=frontend_delegate,
         live_request_queue=live_request_queue,
-        bidi_agent_runner=bidi_agent_runner,
     )
     session.state["bidi_event_receiver"] = bidi_event_receiver
     logger.info("[BIDI] BidiEventReceiver created (upstream: WebSocket → ADK)")

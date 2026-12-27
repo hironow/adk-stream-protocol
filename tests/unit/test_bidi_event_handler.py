@@ -6,7 +6,7 @@ This enables testing with recorded chunk logs and isolated event processing.
 """
 
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 from google.genai import types
@@ -26,21 +26,18 @@ def test_bidi_event_handler_initialization() -> None:
     mock_session = create_mock_session()
     mock_delegate = Mock()
     mock_queue = Mock()
-    mock_runner = Mock()
 
     # when
     handler = BidiEventReceiver(
         session=mock_session,
         frontend_delegate=mock_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # then
     assert handler._session is mock_session
     assert handler._delegate is mock_delegate
     assert handler._live_request_queue is mock_queue
-    assert handler._ag_runner is mock_runner
 
 
 # ============================================================
@@ -56,7 +53,6 @@ async def test_handle_event_ignores_ping_events() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "ping"}
@@ -73,7 +69,6 @@ async def test_handle_event_logs_warning_for_unknown_type() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "unknown_event_type"}
@@ -97,7 +92,6 @@ async def test_handle_message_event_sends_image_blobs(mock_process) -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     # Mock image blobs
@@ -126,7 +120,6 @@ async def test_handle_message_event_sends_regular_text(mock_process) -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     # Mock text content without FunctionResponse
@@ -149,17 +142,12 @@ async def test_handle_message_event_handles_function_response(mock_process) -> N
     # given
     mock_session = create_mock_session()
     mock_session.id = "session-456"
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
     mock_delegate = Mock()
 
     handler = BidiEventReceiver(
         session=mock_session,
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=mock_runner,
     )
 
     # Mock FunctionResponse
@@ -194,7 +182,6 @@ async def test_handle_interrupt_event_closes_queue() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "interrupt", "reason": "user_abort"}
@@ -215,7 +202,6 @@ async def test_handle_interrupt_event_with_default_reason() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "interrupt"}  # No reason
@@ -240,7 +226,6 @@ async def test_handle_audio_control_event_start() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "audio_control", "action": "start"}
@@ -257,7 +242,6 @@ async def test_handle_audio_control_event_stop() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "audio_control", "action": "stop"}
@@ -280,7 +264,6 @@ async def test_handle_audio_chunk_event_decodes_and_sends() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     import base64
@@ -310,7 +293,6 @@ async def test_handle_audio_chunk_event_missing_chunk() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "audio_chunk", "version": "1.0"}  # No chunk
@@ -335,7 +317,6 @@ async def test_handle_tool_result_event_resolves_result(result: dict[str, Any]) 
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {
@@ -361,7 +342,6 @@ async def test_handle_tool_result_event_missing_tool_call_id() -> None:
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {
@@ -384,7 +364,6 @@ async def test_handle_tool_result_event_missing_result() -> None:
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {
@@ -413,7 +392,6 @@ async def test_event_sequence_message_then_interrupt(mock_process) -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     # Mock regular text
@@ -443,7 +421,6 @@ async def test_event_sequence_tool_result_resolves_delegate() -> None:
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     # when
@@ -474,7 +451,6 @@ async def test_handle_event_with_none_event_raises_error() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     # when/then
@@ -490,7 +466,6 @@ async def test_handle_event_with_non_dict_event_raises_error() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     # when/then
@@ -506,7 +481,6 @@ async def test_handle_message_event_with_process_chat_error_raises() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "message", "version": "1.0", "messages": []}
@@ -531,7 +505,6 @@ async def test_handle_message_event_with_send_content_error_raises() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "message", "version": "1.0", "messages": []}
@@ -560,7 +533,6 @@ async def test_handle_message_event_with_send_realtime_error_raises() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     event = {"type": "message", "version": "1.0", "messages": []}
@@ -580,16 +552,11 @@ async def test_handle_function_response_with_resolve_error_does_not_propagate() 
     # given
     mock_delegate = Mock()
     mock_delegate.resolve_tool_result = Mock(side_effect=RuntimeError("Resolve failed"))
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
 
     handler = BidiEventReceiver(
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=mock_runner,
     )
 
     function_response = types.FunctionResponse(
@@ -613,7 +580,6 @@ async def test_handle_audio_chunk_with_send_realtime_error_raises() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=mock_queue,
-        bidi_agent_runner=Mock(),
     )
 
     import base64
@@ -638,7 +604,6 @@ async def test_handle_tool_result_with_resolve_error_raises() -> None:
         session=create_mock_session(),
         frontend_delegate=mock_delegate,
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     event = {
@@ -661,7 +626,6 @@ async def test_handle_message_event_with_invalid_messages_format() -> None:
         session=create_mock_session(),
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(),
     )
 
     # Invalid message: not a dict

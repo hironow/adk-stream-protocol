@@ -7,7 +7,7 @@ value (a string such as "denied", a number, an object) must deny the tool call.
 
 import asyncio
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
 from google.genai import types
@@ -38,7 +38,6 @@ def create_receiver() -> BidiEventReceiver:
         session=session,
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(session_service=AsyncMock()),
     )
     session.state["confirmation_id_mapping"][CONFIRMATION_ID] = TOOL_CALL_ID
     session.state["pending_long_running_calls"][TOOL_CALL_ID] = {

@@ -15,7 +15,7 @@ import asyncio
 import base64
 import binascii
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 from google.genai import types
@@ -45,14 +45,13 @@ async def test_level2_tool_result_event_with_real_frontend_delegate() -> None:
     """
     # given - Use utils for common setup
 
-    mock_session, mock_queue, mock_runner, _ = create_mock_bidi_components()
+    mock_session, mock_queue = create_mock_bidi_components()
     frontend_delegate, _ = create_frontend_delegate_with_mapper({"get_location": "call-789"})
 
     handler = create_bidi_event_handler(
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # Simulate pending request using utils
@@ -83,10 +82,6 @@ async def test_level2_confirmation_flow_with_real_delegate() -> None:
     """
     # given
     mock_session = create_mock_session(session_id="session-confirm")
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
     mock_queue = Mock()
 
     # Real FrontendToolDelegate
@@ -98,7 +93,6 @@ async def test_level2_confirmation_flow_with_real_delegate() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # Mock FunctionResponse for confirmation
@@ -143,7 +137,6 @@ async def test_level3_interrupt_event_with_real_queue() -> None:
     """
     # given
     mock_session = create_mock_session()
-    mock_runner = Mock()
 
     # Real FrontendToolDelegate
     frontend_delegate = FrontendToolDelegate()
@@ -156,7 +149,6 @@ async def test_level3_interrupt_event_with_real_queue() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     event = {"type": "interrupt", "reason": "user_abort"}
@@ -177,7 +169,6 @@ async def test_level3_audio_chunk_with_real_blob_creation() -> None:
     """
     # given
     mock_session = create_mock_session()
-    mock_runner = Mock()
     frontend_delegate = FrontendToolDelegate()
 
     mock_queue = Mock()
@@ -187,7 +178,6 @@ async def test_level3_audio_chunk_with_real_blob_creation() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     audio_data = b"raw_pcm_audio_16bit_16khz_mono"
@@ -223,10 +213,6 @@ async def test_level4_complete_message_flow() -> None:
     """
     # given
     mock_session = create_mock_session(session_id="session-complete")
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
     mock_queue = Mock()
     mock_queue.send_content = Mock()
     mock_queue.send_realtime = Mock()
@@ -240,7 +226,6 @@ async def test_level4_complete_message_flow() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # Simulate text message (not FunctionResponse)
@@ -269,10 +254,6 @@ async def test_level4_sequential_events() -> None:
     """
     # given
     mock_session = create_mock_session(session_id="session-seq")
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
     mock_queue = Mock()
     mock_queue.send_content = Mock()
 
@@ -285,7 +266,6 @@ async def test_level4_sequential_events() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # Step 1: Initial message
@@ -344,7 +324,6 @@ async def test_level2_missing_tool_result_with_real_delegate() -> None:
     # given
     mock_session = create_mock_session()
     mock_queue = Mock()
-    mock_runner = Mock()
 
     # Real FrontendToolDelegate (no pending requests)
     frontend_delegate = FrontendToolDelegate()
@@ -353,7 +332,6 @@ async def test_level2_missing_tool_result_with_real_delegate() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     event = {
@@ -379,7 +357,6 @@ async def test_level3_malformed_audio_chunk() -> None:
     """
     # given
     mock_session = create_mock_session()
-    mock_runner = Mock()
     frontend_delegate = FrontendToolDelegate()
     mock_queue = Mock()
 
@@ -387,7 +364,6 @@ async def test_level3_malformed_audio_chunk() -> None:
         session=mock_session,
         frontend_delegate=frontend_delegate,
         live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
     )
 
     # Malformed base64

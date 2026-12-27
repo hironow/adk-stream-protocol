@@ -6,20 +6,20 @@ BIDI mode event handling and WebSocket communication.
 
 import asyncio
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 from adk_stream_protocol import BidiEventReceiver, FrontendToolDelegate
 from adk_stream_protocol.protocol.id_mapper import IDMapper
 
 
-def create_mock_bidi_components() -> tuple[Mock, Mock, Mock, Mock]:
+def create_mock_bidi_components() -> tuple[Mock, Mock]:
     """Create mock components for BidiEventReceiver testing.
 
     Returns:
-        Tuple of (session, queue, runner, session_service) mocks
+        Tuple of (session, queue) mocks
 
     Examples:
-        >>> session, queue, runner, session_service = create_mock_bidi_components()
+        >>> session, queue = create_mock_bidi_components()
         >>> session.id = "test-session-123"
     """
     mock_session = Mock()
@@ -31,20 +31,13 @@ def create_mock_bidi_components() -> tuple[Mock, Mock, Mock, Mock]:
     mock_queue.send_content = Mock()
     mock_queue.close = Mock()
 
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
-
-    return mock_session, mock_queue, mock_runner, mock_session_service
+    return mock_session, mock_queue
 
 
 def create_bidi_event_handler(
     session: Mock | None = None,
     frontend_delegate: FrontendToolDelegate | Mock | None = None,
     live_request_queue: Mock | None = None,
-    bidi_agent_runner: Mock | None = None,
 ) -> BidiEventReceiver:
     """Create BidiEventReceiver with optional custom components.
 
@@ -52,7 +45,6 @@ def create_bidi_event_handler(
         session: Optional session mock (creates default if None)
         frontend_delegate: Optional delegate (creates mock if None)
         live_request_queue: Optional queue mock (creates default if None)
-        bidi_agent_runner: Optional runner mock (creates default if None)
 
     Returns:
         Configured BidiEventReceiver instance
@@ -64,11 +56,10 @@ def create_bidi_event_handler(
         >>> session.id = "custom-id"
         >>> handler = create_bidi_event_handler(session=session)
     """
-    if session is None or live_request_queue is None or bidi_agent_runner is None:
-        mock_session, mock_queue, mock_runner, _ = create_mock_bidi_components()
+    if session is None or live_request_queue is None:
+        mock_session, mock_queue = create_mock_bidi_components()
         session = session or mock_session
         live_request_queue = live_request_queue or mock_queue
-        bidi_agent_runner = bidi_agent_runner or mock_runner
 
     if frontend_delegate is None:
         frontend_delegate = Mock(spec=FrontendToolDelegate)
@@ -77,7 +68,6 @@ def create_bidi_event_handler(
         session=session,
         frontend_delegate=frontend_delegate,
         live_request_queue=live_request_queue,
-        bidi_agent_runner=bidi_agent_runner,
     )
 
 

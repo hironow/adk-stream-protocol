@@ -79,7 +79,6 @@ async def test_an_answer_during_the_request_reaches_the_tool() -> None:
         session=session,
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(session_service=AsyncMock()),
     )
 
     async def answer_at_once(sse_event: str) -> None:
@@ -117,7 +116,6 @@ async def test_an_answer_after_the_timeout_does_not_approve_a_later_payment(
         session=session,
         frontend_delegate=Mock(),
         live_request_queue=Mock(),
-        bidi_agent_runner=Mock(session_service=AsyncMock()),
     )
     for event_type in ("tool-input-start", "tool-input-available"):
         event = {"type": event_type, "toolCallId": TOOL_CALL_ID, "toolName": "process_payment"}
