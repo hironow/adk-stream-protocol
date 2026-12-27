@@ -84,16 +84,14 @@ class FrontendToolDelegate:
         self,
         tool_name: str,
         args: dict[str, Any],
-        original_context: dict[str, Any] | None = None,
         function_call_id: str | None = None,
     ) -> Result[dict[str, Any], str]:
         """
         Delegate tool execution to frontend and await result.
 
         Args:
-            tool_name: Name of the tool to execute (may be intercepted tool name)
+            tool_name: Name of the tool to execute
             args: Tool arguments
-            original_context: Original function_call context (for intercepted tools)
             function_call_id: The ADK function_call.id of this call. Without it, the last
                 registered call of the tool is used, which is wrong for parallel calls.
 
@@ -101,7 +99,7 @@ class FrontendToolDelegate:
             Ok(result dict) if execution succeeds, Error(str) if execution fails
         """
         if function_call_id is None:
-            function_call_id = self._id_mapper.get_function_call_id(tool_name, original_context)
+            function_call_id = self._id_mapper.get_function_call_id(tool_name)
 
         if not function_call_id:
             return Error(f"Function call ID not found for tool: {tool_name}")
@@ -156,13 +154,11 @@ class FrontendToolDelegate:
         Resolve a pending tool call with its result.
 
         Called by WebSocket handler when frontend sends tool_result event.
-        Handles both direct IDs and confirmation-prefixed IDs.
 
         Args:
-            tool_call_id: The function_call.id from frontend (may have "confirmation-" prefix)
+            tool_call_id: The function_call.id from frontend
             result: Result dict from frontend execution
         """
-        # Try direct lookup first
         if tool_call_id in self._pending_calls:
             logger.info(
                 f"[FrontendDelegate] Resolving function_call.id={tool_call_id} "
@@ -171,22 +167,6 @@ class FrontendToolDelegate:
             self._pending_calls[tool_call_id].set_result(result)
             del self._pending_calls[tool_call_id]
             return
-
-        # If not found and has confirmation- prefix, try stripping it
-        # For confirmation tools, frontend sends "confirmation-{original_id}"
-        # but _pending_calls uses the original ID as key
-        if tool_call_id.startswith("confirmation-"):
-            original_id = tool_call_id.removeprefix("confirmation-")
-            if original_id in self._pending_calls:
-                # Use ID mapper to get tool_name for logging
-                tool_name = self._id_mapper.resolve_tool_result(tool_call_id)
-                logger.info(
-                    f"[FrontendDelegate] Resolved confirmation ID: {tool_call_id} → {original_id}, "
-                    f"tool={tool_name}, result={content_for_log(result)}"
-                )
-                self._pending_calls[original_id].set_result(result)
-                del self._pending_calls[original_id]
-                return
 
         # SSE Mode Pattern A: Result arrived before Future was created
         # In Pattern A, message processing (to_adk_content) happens BEFORE ADK calls the tool

@@ -5,7 +5,6 @@ Tests FrontendToolDelegate service layer implementation focusing on:
 - asyncio.Future-based delegation pattern
 - 5-second timeout for deadlock detection
 - IDMapper integration for ID resolution
-- Confirmation ID prefix handling (confirmation-{id})
 - Multiple ID resolution strategies
 
 This file tests the SERVICE LAYER abstraction (services/frontend_tool_service.py),
@@ -77,36 +76,6 @@ async def test_execute_on_frontend_with_id_mapper() -> None:
     # then
     result = assert_ok(result_or_error)
     assert result == {"result": "from_mapper"}
-
-
-@pytest.mark.asyncio
-async def test_execute_on_frontend_with_original_context() -> None:
-    """execute_on_frontend() should resolve intercepted tool IDs using original_context."""
-    # given
-    id_mapper = IDMapper()
-    # Register the original tool
-    id_mapper.register("original_tool", "original-123")
-    delegate = FrontendToolDelegate(id_mapper=id_mapper)
-
-    # when
-    async def execute_and_resolve() -> None:
-        await asyncio.sleep(0.01)
-        # Frontend resolves with original ID
-        delegate.resolve_tool_result("original-123", {"confirmed": True})
-
-    resolve_task = asyncio.create_task(execute_and_resolve())
-    # Intercepted tool provides original_context to resolve correct ID
-    original_fc = {"id": "original-123", "name": "original_tool"}
-    result_or_error = await delegate.execute_on_frontend(
-        tool_name="intercepted_tool",
-        args={},
-        original_context=original_fc,  # Provide original context
-    )
-    await resolve_task
-
-    # then
-    result = assert_ok(result_or_error)
-    assert result == {"confirmed": True}
 
 
 @pytest.mark.asyncio
@@ -255,33 +224,6 @@ async def test_resolve_tool_result_direct_id() -> None:
     result = await task
     assert result == {"resolved": True}
     assert "direct_id" not in delegate._pending_calls
-
-
-@pytest.mark.asyncio
-async def test_resolve_tool_result_confirmation_prefix() -> None:
-    """resolve_tool_result() should strip confirmation- prefix and resolve."""
-    # given
-    id_mapper = IDMapper()
-    id_mapper.register("original_tool", "original-id-123")
-    delegate = FrontendToolDelegate(id_mapper=id_mapper)
-
-    async def execute_tool() -> dict[str, Any]:
-        result_or_error = await delegate.execute_on_frontend(
-            tool_name="original_tool",
-            args={},
-            # Uses ID mapper to get "original-id-123"
-        )
-        return assert_ok(result_or_error)
-
-    task = asyncio.create_task(execute_tool())
-    await asyncio.sleep(0.01)
-
-    # when - Frontend sends with confirmation- prefix
-    delegate.resolve_tool_result("confirmation-original-id-123", {"confirmed": True})
-
-    # then - Should still resolve (prefix stripped)
-    result = await task
-    assert result == {"confirmed": True}
 
 
 @pytest.mark.asyncio
