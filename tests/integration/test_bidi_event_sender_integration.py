@@ -263,32 +263,3 @@ async def test_level4_mixed_event_types() -> None:
 # ============================================================
 # Error Cases with Real Components
 # ============================================================
-
-
-@pytest.mark.asyncio
-async def test_level2_skips_id_mapping_with_none_frontend_delegate() -> None:
-    """
-    Level 2: Test that ID mapping is skipped when frontend_delegate is None.
-    """
-    # given
-    mock_websocket = Mock()
-    mock_websocket.send_text = AsyncMock()
-    mock_session = create_mock_session()
-    mock_live_request_queue = create_mock_live_request_queue()
-
-    sender = BidiEventSender(
-        websocket=mock_websocket,
-        frontend_delegate=None,  # type: ignore
-        confirmation_tools=[],
-        session=mock_session,
-    )
-
-    sse_event = (
-        'data: {"type":"tool-input-available","toolName":"get_weather","toolCallId":"w-123"}\n\n'
-    )
-
-    # when - should not raise
-    await sender._send_sse_event(sse_event)
-
-    # then
-    mock_websocket.send_text.assert_called_once_with(sse_event)

@@ -100,11 +100,6 @@ class SseEventStreamer:
 
             # Register function_call.id mapping for frontend delegate tools
             if sse_event.startswith("data:"):
-                # Skip DONE event
-                if "DONE" == sse_event.strip()[5:].strip():
-                    yield sse_event
-                    continue
-
                 match _parse_sse_event_data(sse_event):
                     case Ok(event_data):
                         event_type = event_data.get("type")
@@ -112,7 +107,7 @@ class SseEventStreamer:
                         if event_type == "tool-input-available":
                             tool_name = event_data.get("toolName")
                             tool_call_id = event_data.get("toolCallId")
-                            if tool_name and tool_call_id and self._delegate:
+                            if tool_name and tool_call_id:
                                 self._delegate.set_function_call_id(tool_name, tool_call_id)
                                 logger.debug(
                                     f"[SSE] Registered mapping: {tool_name} → {tool_call_id}"

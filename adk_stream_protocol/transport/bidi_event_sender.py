@@ -23,7 +23,7 @@ from fastapi.websockets import WebSocketDisconnect
 from google.adk.sessions import Session
 from loguru import logger
 
-from adk_stream_protocol.ags import Error, Ok
+from adk_stream_protocol.ags import Ok
 from adk_stream_protocol.ags.remote_mcp import REMOTE_TOOL_PREFIX
 from adk_stream_protocol.core.approval import ApprovalStep, approval_step
 from adk_stream_protocol.logging_config import content_for_log, error_for_log
@@ -210,7 +210,7 @@ class BidiEventSender:
                 elif event_type in ["finish", "start"]:
                     logger.info(f"[ADK→SSE OUTPUT] {event_type}")
 
-    async def _send_sse_event(self, sse_event: str) -> bool:  # noqa: C901 - event routing requires complexity
+    async def _send_sse_event(self, sse_event: str) -> bool:
         """
         Send SSE-formatted event to WebSocket with logging and ID mapping.
 
@@ -222,17 +222,6 @@ class BidiEventSender:
         """
         # Log event types for debugging
         if sse_event.startswith("data:"):
-            # Skip DONE event
-            if "DONE" == sse_event.strip()[5:].strip():
-                try:
-                    await self._ws.send_text(sse_event)
-                    return True
-                except WebSocketDisconnect:
-                    raise
-                except Exception as e:
-                    logger.error(f"[BIDI-SEND] Failed to send [DONE] event: {error_for_log(e)}")
-                    return False
-
             match _parse_sse_event_data(sse_event):
                 case Ok(event_data):
                     event_type = event_data.get("type", "unknown")
@@ -242,16 +231,11 @@ class BidiEventSender:
                     if event_type == "tool-input-available":
                         tool_name = event_data.get("toolName")
                         tool_call_id = event_data.get("toolCallId")
-                        if tool_name and tool_call_id and self._delegate:
-                            result = self._delegate.set_function_call_id(tool_name, tool_call_id)
-                            match result:
-                                case Ok(_):
-                                    logger.debug(
-                                        f"[BIDI-SEND] Registered mapping: {tool_name} → {tool_call_id}"
-                                    )
-                                case Error(error_msg):
-                                    # ID mapping is optional - log and continue if it fails
-                                    logger.debug(f"[BIDI-SEND] {error_msg}")
+                        if tool_name and tool_call_id:
+                            self._delegate.set_function_call_id(tool_name, tool_call_id)
+                            logger.debug(
+                                f"[BIDI-SEND] Registered mapping: {tool_name} → {tool_call_id}"
+                            )
 
         # Send to WebSocket with error handling (B3: log but don't crash for non-disconnect errors)
         try:

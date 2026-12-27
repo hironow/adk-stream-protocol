@@ -591,31 +591,6 @@ async def test_send_sse_event_with_malformed_sse_format() -> None:
 
 
 @pytest.mark.asyncio
-async def test_send_sse_event_with_none_frontend_delegate_handles_gracefully() -> None:
-    """_send_sse_event() should skip ID mapping when frontend_delegate is None."""
-    # given
-    mock_websocket = create_mock_websocket()
-    mock_session = create_mock_session()
-
-    sender = BidiEventSender(
-        websocket=mock_websocket,
-        frontend_delegate=None,  # type: ignore
-        confirmation_tools=[],
-        session=mock_session,
-    )
-
-    sse_event = (
-        'data: {"type":"tool-input-available","toolName":"get_weather","toolCallId":"call-123"}\n\n'
-    )
-
-    # when - should not raise
-    await sender._send_sse_event(sse_event)
-
-    # then
-    mock_websocket.send_text.assert_called_once_with(sse_event)
-
-
-@pytest.mark.asyncio
 async def test_send_events_with_empty_live_events() -> None:
     """send_events() should handle empty live_events gracefully."""
     # given
