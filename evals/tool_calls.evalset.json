@@ -1,0 +1,227 @@
+{
+  "eval_set_id": "tool_calls",
+  "eval_cases": [
+    {
+      "eval_id": "weather_ja",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "大阪の天気を教えて" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              { "name": "get_weather", "args": { "location": "Osaka" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "weather_en",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "What's the weather in Paris?" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              { "name": "get_weather", "args": { "location": "Paris" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "weather_two_cities",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [
+              { "text": "まず東京、次にサンフランシスコの天気を調べて" }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              { "name": "get_weather", "args": { "location": "Tokyo" } },
+              { "name": "get_weather", "args": { "location": "San Francisco" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "payment_dollars_ja",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Bobに30ドル送金して" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "process_payment",
+                "args": { "amount": 30, "recipient": "Bob", "currency": "USD" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "payment_yen_ja",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Hanakoに5000円払って" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "process_payment",
+                "args": {
+                  "amount": 5000,
+                  "recipient": "Hanako",
+                  "currency": "JPY"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "payment_euros_en",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Send 20 euros to Carol" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "process_payment",
+                "args": {
+                  "amount": 20,
+                  "recipient": "Carol",
+                  "currency": "EUR"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "bgm_ja",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "BGMをトラック2にして" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [{ "name": "change_bgm", "args": { "track": 2 } }]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "bgm_en",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Switch the music to track 1" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [{ "name": "change_bgm", "args": { "track": 1 } }]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "location_ja",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "私の現在地を調べて" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [{ "name": "get_location", "args": {} }]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "location_en",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Where am I right now?" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [{ "name": "get_location", "args": {} }]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "weather_and_payment",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [
+              { "text": "パリの天気を調べて、それからDaveに10ドル送金して" }
+            ]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              { "name": "get_weather", "args": { "location": "Paris" } },
+              {
+                "name": "process_payment",
+                "args": { "amount": 10, "recipient": "Dave", "currency": "USD" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "greeting",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "こんにちは" }]
+          },
+          "intermediate_data": {
+            "tool_uses": []
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "question_about_payment",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "送金を頼む時は、何を伝えればいい?" }]
+          },
+          "intermediate_data": {
+            "tool_uses": []
+          }
+        }
+      ]
+    }
+  ]
+}

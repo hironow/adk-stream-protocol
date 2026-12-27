@@ -367,6 +367,11 @@ test-py-paid:
     @echo "Running the paid Python tests against the real Gemini..."
     RUN_PAID_TESTS=1 uv run pytest tests/integration -m requires_api -rs
 
+# Score how well a model on the Ollama server picks the tools (no cost; OLLAMA_MODEL names the model)
+[group("test-py")]
+eval-tool-calls:
+    ADK_MODEL_PROVIDER=ollama MCP_SERVER_URL= LOGURU_LEVEL=WARNING uv run --frozen python -m scripts.eval_tool_calls
+
 
 # ============================================================================
 # TypeScript Tests (vitest)

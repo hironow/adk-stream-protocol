@@ -11,7 +11,7 @@ from google.genai import types
 
 from adk_stream_protocol.ags.runner import sse_agent
 from fake.gemini import FakeGemini
-from scripts.eval_tool_calls import score
+from scripts.eval_tool_calls import load_cases, main, score
 
 
 class ModelWithOneCall(BaseLlm):
@@ -105,3 +105,13 @@ async def test_no_tool_runs() -> None:
     # then
     assert result.score == 1.0
     assert ran == []
+
+
+async def test_the_report_has_a_score_for_each_tool(capsys: pytest.CaptureFixture[str]) -> None:
+    # when
+    await main(sse_agent, load_cases())
+
+    # then
+    report = capsys.readouterr().out
+    tools = [tool.name for tool in await sse_agent.canonical_tools()]
+    assert [tool for tool in tools if f"\n{tool} " not in report] == []

@@ -2,12 +2,18 @@
 """
 Scores how well a model picks the tools of the SSE agent, with ADK's own tool trajectory score.
 
-A case names the calls that a request needs. It scores 1 when the model makes exactly these calls,
-in this order, and 0 otherwise. A call may leave out what the tool fills in itself, and may describe
-a payment freely. No tool runs, so nothing is paid and nobody has to approve.
+evals/tool_calls.evalset.json names the calls that each request needs. A case scores 1 when the
+model makes exactly these calls, in this order, and 0 otherwise. A call may leave out what the tool
+fills in itself, and may describe a payment freely. No tool runs, so nothing is paid and nobody has
+to approve.
+
+Usage: just eval-tool-calls
 """
 
+import asyncio
 import inspect
+from collections import defaultdict
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from google.adk.agents import Agent
@@ -17,13 +23,17 @@ from google.adk.evaluation.eval_case import (
     Invocation,
     get_all_tool_calls,
 )
+from google.adk.evaluation.eval_set import EvalSet
 from google.adk.evaluation.evaluation_generator import EvaluationGenerator
 from google.adk.evaluation.trajectory_evaluator import TrajectoryEvaluator
 from google.adk.runners import InMemoryRunner
 from google.adk.tools import BaseTool, FunctionTool
 from google.genai import types
 
+from adk_stream_protocol.ags.runner import sse_agent
 
+
+CASES = Path(__file__).parents[1] / "evals" / "tool_calls.evalset.json"
 USER = "eval"
 FREE_TEXT = {"description"}
 
@@ -31,6 +41,10 @@ FREE_TEXT = {"description"}
 class Score(NamedTuple):
     score: float
     calls: list[str]
+
+
+def load_cases() -> list[EvalCase]:
+    return EvalSet.model_validate_json(CASES.read_text(encoding="utf-8")).eval_cases
 
 
 async def score(agent: Agent, case: EvalCase) -> Score:
@@ -91,3 +105,30 @@ def _comparable(name: str, value: Any) -> Any:
 
 def _answer_in_place_of_the_tool(**_: Any) -> dict[str, Any]:
     return {"success": True}
+
+
+async def main(agent: Agent, cases: list[EvalCase]) -> None:
+    """Print the score of each case, and then of each tool."""
+    scores_of_tools: dict[str, list[float]] = defaultdict(list)
+    for case in cases:
+        result = await score(agent, case)
+        print(f"{result.score:.0f}  {case.eval_id:<20} {', '.join(result.calls) or 'no call'}")
+        for tool in _expected_tools(case) or {"no tool"}:
+            scores_of_tools[tool].append(result.score)
+    print()
+    for tool, scores in scores_of_tools.items():
+        print(f"{tool:<20} {sum(scores):.0f} of {len(scores)}")
+
+
+def _expected_tools(case: EvalCase) -> set[str]:
+    calls = [
+        call
+        for turn in case.conversation or []
+        for call in get_all_tool_calls(turn.intermediate_data)
+    ]
+    return {call.name for call in calls if call.name}
+
+
+if __name__ == "__main__":
+    print(f"Model: {sse_agent.model!r}\n")
+    asyncio.run(main(sse_agent, load_cases()))
