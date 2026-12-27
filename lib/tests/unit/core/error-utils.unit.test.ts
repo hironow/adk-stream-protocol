@@ -57,6 +57,10 @@ describe("getRetryAfter", () => {
     ["Retry after 30 seconds", 30],
     ["Please retry in 2 minutes", 120],
     ["Retry in 1 hour", 3600],
+    ["Retry in 1.5 seconds", 2],
+    ["Please retry in 36.452389921s.", 37],
+    ["Please retry in 14h23m5.1s.", 51786],
+    ["Please retry in 1 minute 10 seconds", 70],
   ])("reads the seconds from %s", (message, seconds) => {
     expect(getRetryAfter(new Error(message))).toBe(seconds);
     expect(getRetryAfter(message)).toBe(seconds);
@@ -66,6 +70,8 @@ describe("getRetryAfter", () => {
     undefined,
     "Too many requests",
     "Wait 30 seconds",
+    "Retry in 0 seconds",
+    "Please retry in 500ms",
   ])("returns null for %s", (error) => {
     expect(getRetryAfter(error)).toBeNull();
   });

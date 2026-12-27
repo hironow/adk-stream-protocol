@@ -85,32 +85,33 @@ export function classifyError(error: Error | unknown): ErrorType {
   return ErrorType.UNKNOWN;
 }
 
+const AMOUNT = /(\d+(?:\.\d+)?)\s*(hours?|minutes?|seconds?|[hms])(?![a-z])/gi;
+const WAITING_TIME = new RegExp(`retry.*?((?:${AMOUNT.source}\\s*)+)`, "i");
+
 /**
- * Extract retry-after time from error (if available)
- * Returns time in seconds, or null if not available
+ * Extract the time to wait before a retry, such as "30 seconds" or "1h2m3.5s".
+ * Returns whole seconds, rounded up, or null when the error names no time to wait for
  */
 export function getRetryAfter(error: Error | unknown): number | null {
   if (!error) return null;
 
   const errorMessage = error instanceof Error ? error.message : String(error);
+  const waitingTime = errorMessage.match(WAITING_TIME)?.[1] ?? "";
 
-  // Try to extract retry-after from error message
-  const retryMatch = errorMessage.match(
-    /retry.*?(\d+)\s*(second|minute|hour)/i,
-  );
-  if (retryMatch) {
-    const value = parseInt(retryMatch[1], 10);
-    const unit = retryMatch[2].toLowerCase();
-
-    switch (unit) {
-      case "second":
-        return value;
-      case "minute":
-        return value * 60;
-      case "hour":
-        return value * 3600;
-    }
+  let seconds = 0;
+  for (const [, value, unit] of waitingTime.matchAll(AMOUNT)) {
+    seconds += Number(value) * secondsPer(unit);
   }
+  return Math.ceil(seconds) || null;
+}
 
-  return null;
+function secondsPer(unit: string): number {
+  switch (unit[0].toLowerCase()) {
+    case "h":
+      return 3600;
+    case "m":
+      return 60;
+    default:
+      return 1;
+  }
 }
