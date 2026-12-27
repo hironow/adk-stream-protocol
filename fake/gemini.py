@@ -1,7 +1,8 @@
 """A Gemini that runs in memory: no network, no cost, and the same answer every time.
 
 It finds the tools to call with a few rules on the text of the request, and answers
-in the order of events that the real Gemini uses (see fixtures/frontend/).
+in the order of events that the real Gemini uses (see fixtures/frontend/). Asked what it
+remembers ("覚えて"), it repeats what it read from the user.
 """
 
 import asyncio
@@ -9,7 +10,7 @@ import contextlib
 import json
 import re
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterable
 from typing import Any
 
 from google.adk.models import BaseLlm, LlmRequest, LlmResponse
@@ -44,8 +45,9 @@ class FakeGemini(BaseLlm):
         results = [result for content in turn for result in _results(content)]
         calls = [] if results else _requested_calls("".join(map(_user_text, turn)))
         parts = [types.Part(function_call=call) for call in calls]
+        text = _recall(map(_user_text, contents)) or _answer(results)
         yield LlmResponse(
-            content=_model_content(*parts or [types.Part(text=_answer(results))]),
+            content=_model_content(*parts or [types.Part(text=text)]),
             finish_reason=types.FinishReason.STOP,
             usage_metadata=_no_usage(),
             model_version=self.model,
@@ -66,6 +68,7 @@ class _FakeLiveConnection(BaseLlmConnection):
 
     def __init__(self, model: str) -> None:
         self._model = model
+        self._heard: list[str] = []
         self._is_gemini_live_1_or_newer = model.startswith("gemini-live-")
         self._responses: asyncio.Queue[LlmResponse] = asyncio.Queue()
         self._open_calls: list[types.FunctionCall] = []
@@ -78,6 +81,7 @@ class _FakeLiveConnection(BaseLlmConnection):
 
     async def send_content(self, content: types.Content) -> None:
         if text := _user_text(content):
+            self._heard.append(text)
             self._open_calls = _requested_calls(text)
             self._results = []
             self._awaited_results = 0
@@ -124,7 +128,8 @@ class _FakeLiveConnection(BaseLlmConnection):
             return
         if self._results:
             self._speak(_GREETING, types.InteractionStatus.IN_PROGRESS)
-        self._speak(_report(self._results) or _GREETING, types.InteractionStatus.IDLE)
+        answer = _recall(self._heard) or _report(self._results) or _GREETING
+        self._speak(answer, types.InteractionStatus.IDLE)
 
     def _speak(self, text: str, status: types.InteractionStatus | None = None) -> None:
         silence = types.Blob(data=bytes(4800), mime_type="audio/pcm;rate=24000")
@@ -167,6 +172,12 @@ def _requested_calls(prompt: str) -> list[types.FunctionCall]:
             arguments, _ = json.JSONDecoder().raw_decode(text, remote.end())
             calls.append((remote[1], arguments))
     return [types.FunctionCall(name=name, args=args) for name, args in calls]
+
+
+def _recall(read: Iterable[str]) -> str:
+    """Everything that the model read from the user, if the last text asks for it."""
+    texts = [text for text in read if text]
+    return " / ".join(texts) if texts and "覚えて" in texts[-1] else ""
 
 
 def _answer(results: list[types.FunctionResponse]) -> str:

@@ -17,7 +17,7 @@ This project is under **active development** and contains experimental features 
 - Gemini Direct mode (AI SDK v7 only)
 - ADK SSE streaming with tool calling
 - ADK BIDI Blocking Mode for tool approval (ADR-0009, ADR-0011)
-- ADK Mode History Sharing (chat history preserved across ADK SSE ↔ BIDI transitions)
+- One conversation for page and model: after a switch between Gemini Direct, ADK SSE and ADK BIDI the model knows what the page shows, and Clear History also clears what the model knows
 - Complete E2E test infrastructure (Frontend, Backend, Playwright)
 
 **🚧 Experimental Features**

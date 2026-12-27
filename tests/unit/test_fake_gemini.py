@@ -113,6 +113,26 @@ async def test_request_without_a_tool_gets_a_text() -> None:
     assert part.text == "偽モデルの応答です。"
 
 
+RECALL = "覚えていることは?"
+
+
+async def test_answer_tells_what_the_model_read_when_the_user_asks_for_it() -> None:
+    (part,) = (await answer(user("合言葉は林檎です"), user(RECALL))).parts or []
+
+    assert part.text == f"合言葉は林檎です / {RECALL}"
+
+
+async def test_live_model_tells_what_it_heard_when_the_user_asks_for_it() -> None:
+    async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
+        await connection.send_content(user("合言葉は林檎です"))
+        await receive_turn(connection)
+        await connection.send_content(user(RECALL))
+        turn = await receive_turn(connection)
+
+    said = [response.output_transcription for response in turn if response.output_transcription]
+    assert said[-1].text == f"合言葉は林檎です / {RECALL}"
+
+
 @pytest.mark.parametrize("repeated", ["a", "一", "ア", "1", "mcp_"])
 async def test_long_text_does_not_hold_up_the_other_requests(repeated: str) -> None:
     text = repeated * 20_000
