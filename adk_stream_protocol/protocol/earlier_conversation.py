@@ -67,7 +67,7 @@ def _entries(messages: list[ChatMessage]) -> Iterator[Said | Shown | ToolUse]:
         parts = [TextPart(text=content)] if isinstance(content, str) else content
         for part in [*parts, *(message.parts or [])]:
             if isinstance(part, TextPart):
-                yield Said(message.role, part.text)
+                yield Said(part.speaker(message.role), part.text)
             elif isinstance(part, FilePart):
                 yield Shown(message.role, part.filename)
             elif isinstance(part, ToolUsePart):

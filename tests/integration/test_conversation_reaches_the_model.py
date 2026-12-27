@@ -7,12 +7,15 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from google.adk.events import Event
 from google.genai import types
 
 import server
+from adk_stream_protocol import StreamProtocolConverter
 from adk_stream_protocol.protocol.earlier_conversation import NEW_MESSAGE_MARK
 from fake import gemini
 from fake.gemini import FakeGemini
+from tests.utils import parse_sse_event
 from tests.utils.page import LivePage, Message, answered_in_the_page, post, tool_results, user
 
 
@@ -133,6 +136,33 @@ def test_sse_mode_tells_what_a_tool_did_and_does_not_run_it_again(
     use = {"from": "assistant", "tool": "get_weather", "input": {"location": "Tokyo"}}
     assert json.dumps(use | told) in text_of(read).splitlines()
     assert tool_results(events) == []
+
+
+def test_sse_mode_tells_who_spoke_a_text_in_the_answer_of_the_live_model(
+    client: TestClient, chat: str, read: list[types.Part]
+) -> None:
+    # given
+    converter = StreamProtocolConverter()
+    question = Event(
+        author="user", input_transcription=types.Transcription(text="My name is Hanako")
+    )
+    (start,) = [
+        event
+        for event in map(parse_sse_event, converter._process_input_transcription(question))
+        if event["type"] == "text-start"
+    ]
+    metadata = {"providerMetadata": start["providerMetadata"]}
+    spoken = {"type": "text", "text": "My name is Hanako", "state": "done"} | metadata
+    answer = {"type": "text", "text": "Hello Hanako", "state": "done"}
+
+    # when
+    live_answer = {"id": "2", "role": "assistant", "parts": [spoken, answer]}
+    post(client, live_answer, user("What is my name?"), chat=chat)
+
+    # then
+    lines = text_of(read).splitlines()
+    assert json.dumps({"from": "user", "text": "My name is Hanako"}) in lines
+    assert json.dumps({"from": "assistant", "text": "Hello Hanako"}) in lines
 
 
 def test_sse_mode_forgets_the_conversation_that_the_page_cleared(

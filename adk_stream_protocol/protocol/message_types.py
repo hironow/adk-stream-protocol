@@ -118,8 +118,15 @@ class TextPart(BaseModel):
     Corresponds to: UIMessagePart with type="text"
     """
 
+    model_config = {"populate_by_name": True}
+
     type: Literal["text"] = "text"
     text: str
+    provider_metadata: dict[str, dict[str, Any]] = Field(default={}, alias="providerMetadata")
+
+    def speaker(self, role: str) -> str:
+        """Who said this text: a spoken question is a part of the answer, whose role is `role`."""
+        return self.provider_metadata.get("adk", {}).get("speaker", role)
 
 
 class ImagePart(BaseModel):

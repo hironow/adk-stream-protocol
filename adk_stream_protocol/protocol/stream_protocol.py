@@ -496,8 +496,15 @@ class StreamProtocolConverter:
             self._input_text_block_id = f"{self.message_id}_input_text"
             self._input_text_block_started = True
             self._input_transcription_pieces = ""
+            # The page keeps this text in the message of the model, and sends the metadata back
             events.append(
-                self.format_sse_event({"type": "text-start", "id": self._input_text_block_id})
+                self.format_sse_event(
+                    {
+                        "type": "text-start",
+                        "id": self._input_text_block_id,
+                        "providerMetadata": {"adk": {"speaker": "user"}},
+                    }
+                )
             )
 
         # Send text-delta with the transcription text (AI SDK v6 protocol)
