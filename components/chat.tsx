@@ -10,6 +10,7 @@ import {
   buildUseChatOptions,
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
+import { endOfOpenCall } from "@/lib/core/open-call";
 import { decideToolStart } from "@/lib/core/tool-start";
 import { toolOutput, useToolExecutors } from "@/lib/hooks/use-tool-executors";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
@@ -21,6 +22,14 @@ interface ChatProps {
   onMessagesChange?: (messages: UIMessageFromAISDKv6[]) => void;
   // Streaming state notification for mode switch blocking
   onStreamingChange?: (isStreaming: boolean) => void;
+}
+
+/** The messages of the former chat, without a call that only its backend could go on with */
+function carriedOver(messages: UIMessageFromAISDKv6[]): UIMessageFromAISDKv6[] {
+  return messages.map((message) => ({
+    ...message,
+    parts: message.parts?.map((part) => ({ ...part, ...endOfOpenCall(part) })),
+  })) as UIMessageFromAISDKv6[];
 }
 
 export function Chat({
@@ -51,7 +60,7 @@ export function Chat({
     () =>
       buildUseChatOptions({
         mode,
-        initialMessages, // P4-T9: Pass initialMessages from parent
+        initialMessages: carriedOver(initialMessages),
         audioContext,
         // A chat ID of its own: the backend keeps one conversation for each ID
         forceNewInstance: true,

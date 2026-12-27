@@ -113,6 +113,36 @@ describe("Clear History Integration", () => {
     });
   });
 
+  describe("Open tool calls", () => {
+    it("should end with the chat, because the next one cannot take the answer", async () => {
+      // given
+      const input = { amount: 50, recipient: "Alice", currency: "USD" };
+      const call = {
+        type: "tool-process_payment",
+        toolCallId: "call-1",
+        input,
+      };
+      const asked = { state: "approval-requested", approval: { id: "ask-1" } };
+      mockMessages = [
+        { id: "1", role: "user", parts: [{ type: "text", text: "Pay Alice" }] },
+        { id: "2", role: "assistant", parts: [{ ...call, ...asked }] },
+      ];
+      render(<ChatPage />);
+
+      // when
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: /ADK SSE/ })),
+      );
+
+      // then
+      const messages = vi.mocked(useChat).mock.lastCall?.[0]?.messages;
+      expect(messages?.[0]).toEqual(mockMessages[0]);
+      expect(messages?.[1].parts).toEqual([
+        { ...call, state: "output-error", errorText: expect.any(String) },
+      ]);
+    });
+  });
+
   describe("Clear History Button", () => {
     it("should not show Clear History button when no messages", () => {
       // given

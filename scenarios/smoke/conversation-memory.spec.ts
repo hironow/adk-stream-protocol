@@ -43,3 +43,22 @@ test("the model knows the conversation on the page, and nothing after Clear Hist
   expect(await recall(page)).toContain("覚えていることは?");
   expect(await recall(page)).not.toMatch(/林檎|蜜柑/);
 });
+
+test("a payment that waits for approval ends when the mode is switched", async ({
+  page,
+}) => {
+  // Given: a payment in SSE mode that the user has not decided on
+  await navigateToChat(page);
+  await selectBackendMode(page, "adk-sse");
+  await sendTextMessage(page, "Aliceに50ドル送金して");
+  await expect(page.getByTestId("tool-approve-button")).toBeVisible();
+
+  // When: the user looks at another mode and comes back
+  await selectBackendMode(page, "adk-bidi");
+  await selectBackendMode(page, "adk-sse");
+
+  // Then: nothing is left to approve, and the model knows why
+  await expect(page.getByTestId("tool-state")).toHaveText("Failed");
+  await expect(page.getByTestId("tool-approve-button")).toHaveCount(0);
+  expect(await recall(page)).toContain("The mode was switched");
+});
