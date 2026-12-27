@@ -25,7 +25,7 @@ from typing import Any
 from loguru import logger
 
 from adk_stream_protocol.ags import Error, Ok, Result
-from adk_stream_protocol.logging_config import content_for_log, error_for_log
+from adk_stream_protocol.logging_config import content_for_log
 from adk_stream_protocol.protocol.id_mapper import IDMapper
 
 
@@ -150,14 +150,6 @@ class FrontendToolDelegate:
             return Error(
                 f"Timeout waiting for frontend tool result (tool={tool_name}, id={function_call_id})"
             )
-        except RuntimeError as e:
-            logger.error(
-                f"[FrontendDelegate] Tool execution failed: "
-                f"tool={tool_name}, function_call.id={function_call_id}, error={error_for_log(e)}"
-            )
-            # Clean up pending call
-            self._pending_calls.pop(function_call_id, None)
-            return Error(f"RuntimeError: {e}")
 
     def resolve_tool_result(self, tool_call_id: str, result: dict[str, Any]) -> None:
         """
@@ -205,23 +197,3 @@ class FrontendToolDelegate:
             f"Result will be used when tool executes."
         )
         self._pre_resolved_results[tool_call_id] = result
-
-    def _reject_tool_call(self, tool_call_id: str, error_message: str) -> None:
-        """
-        Reject a pending tool call with an error.
-
-        Args:
-            tool_call_id: The tool call ID to reject
-            error_message: Error message
-        """
-        if tool_call_id in self._pending_calls:
-            logger.error(
-                f"[FrontendDelegate] Rejecting tool_call_id={tool_call_id} "
-                f"with error: {content_for_log(error_message)}"
-            )
-            self._pending_calls[tool_call_id].set_exception(RuntimeError(error_message))
-            del self._pending_calls[tool_call_id]
-        else:
-            logger.warning(
-                f"[FrontendDelegate] No pending call found for tool_call_id={tool_call_id}"
-            )

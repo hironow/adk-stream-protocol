@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from adk_stream_protocol import (
+    Error,
     FrontendToolDelegate,
     Ok,
     change_bgm,
@@ -24,7 +25,7 @@ from adk_stream_protocol import (
 )
 from adk_stream_protocol.ags._internal import _REGISTRY
 from tests.utils.mocks import create_mock_frontend_delegate, create_mock_tool_context
-from tests.utils.result_assertions import assert_error, assert_ok
+from tests.utils.result_assertions import assert_ok
 
 
 # ============================================================
@@ -76,58 +77,12 @@ async def test_frontend_delegate_execute_and_resolve() -> None:
 
 
 @pytest.mark.asyncio
-async def test_frontend_delegate_reject_tool_call() -> None:
-    """reject_tool_call() should reject Future with exception (caught and returned as Error)."""
-    delegate = FrontendToolDelegate()
-
-    # Register ID mapping
-    delegate._id_mapper.register("change_bgm", "call_456")
-
-    # Start execute_on_frontend in background
-    async def execute_tool():
-        return await delegate.execute_on_frontend(
-            tool_name="change_bgm",
-            args={"track": 0},
-        )
-
-    task = asyncio.create_task(execute_tool())
-    await asyncio.sleep(0.01)
-
-    # Verify Future is pending
-    assert "call_456" in delegate._pending_calls
-
-    # Reject the Future
-    delegate._reject_tool_call("call_456", "Tool execution failed")
-
-    # Verify Future is rejected - execute_on_frontend catches exception and returns Error
-    result_or_error = await task
-    error_msg: str = assert_error(result_or_error)
-    assert "Tool execution failed" in error_msg
-    assert "RuntimeError" in error_msg
-
-    # Verify Future is removed from pending calls
-    assert "call_456" not in delegate._pending_calls
-
-
-@pytest.mark.asyncio
 async def test_frontend_delegate_resolve_unknown_call_id() -> None:
     """resolve_tool_result() with unknown call_id should log warning but not crash."""
     delegate = FrontendToolDelegate()
 
     # Should not raise exception
     delegate.resolve_tool_result("unknown_id", {"result": "test"})
-
-    # Verify no pending calls
-    assert len(delegate._pending_calls) == 0
-
-
-@pytest.mark.asyncio
-async def test_frontend_delegate_reject_unknown_call_id() -> None:
-    """reject_tool_call() with unknown call_id should log warning but not crash."""
-    delegate = FrontendToolDelegate()
-
-    # Should not raise exception
-    delegate._reject_tool_call("unknown_id", "Error message")
 
     # Verify no pending calls
     assert len(delegate._pending_calls) == 0
@@ -505,49 +460,18 @@ async def test_get_location_with_none_session_state() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_location_delegate_not_called_on_error() -> None:
-    """Spy test: Verify delegate is NOT called again after error."""
-    # Create delegate
+async def test_get_location_returns_the_error_of_the_page_and_does_not_ask_again() -> None:
+    # given
     delegate = FrontendToolDelegate()
+    context = create_mock_tool_context(
+        invocation_id="call-1", session_state={"confirmation_delegate": Mock()}
+    )
+    register_delegate(context.session.id, delegate)
 
-    # Register ID mapping (simulates StreamProtocolConverter registration)
-    delegate._id_mapper.register("get_location", "call_location_error")
+    # when
+    with patch.object(delegate, "execute_on_frontend", return_value=Error("No answer")) as asked:
+        result = await get_location(tool_context=context)
 
-    with patch.object(
-        delegate,
-        "execute_on_frontend",
-        wraps=delegate.execute_on_frontend,
-    ) as spy:
-        # Set up Future rejection
-        async def reject_after_delay() -> None:
-            await asyncio.sleep(0.01)
-            delegate._reject_tool_call("call_location_error", "User denied location access")
-
-        # Create mock ToolContext
-        mock_tool_context = create_mock_tool_context(
-            invocation_id="call_location_error",
-            session_state={"frontend_delegate": delegate, "confirmation_delegate": Mock()},
-        )
-
-        # Register delegate in registry
-        register_delegate(mock_tool_context.session.id, delegate)
-
-        # Start rejection task
-        reject_task = asyncio.create_task(reject_after_delay())
-
-        # Call get_location - execute_on_frontend catches RuntimeError and returns Error
-        result = await get_location(tool_context=mock_tool_context)
-
-        # Wait for rejection task
-        await reject_task
-
-        # Verify error is returned (not raised)
-        assert result["success"] is False
-        assert "error" in result
-        assert "User denied location access" in result["error"]
-
-        # Verify execute_on_frontend was called EXACTLY ONCE (not retried)
-        assert spy.call_count == 1
-
-        # Cleanup
-        _REGISTRY.pop(mock_tool_context.session.id, None)
+    # then
+    assert result == {"success": False, "error": "No answer"}
+    asked.assert_awaited_once()

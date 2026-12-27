@@ -298,52 +298,6 @@ async def test_resolve_tool_result_unknown_id_no_crash() -> None:
 
 
 # ============================================================
-# Reject Tool Call Tests
-# ============================================================
-
-
-@pytest.mark.asyncio
-async def test_reject_tool_call_raises_exception() -> None:
-    """reject_tool_call() should result in Error from execute_on_frontend()."""
-    # given
-    delegate = FrontendToolDelegate()
-    delegate._id_mapper.register("test", "reject_id")
-
-    # when
-    task = asyncio.create_task(
-        delegate.execute_on_frontend(
-            tool_name="test",
-            args={},
-        )
-    )
-    await asyncio.sleep(0.01)
-
-    delegate._reject_tool_call("reject_id", "User denied access")
-
-    # then - execute_on_frontend catches RuntimeError and returns Error
-    result_or_error = await task
-    error_msg = assert_error(result_or_error)
-    assert "User denied access" in error_msg
-    assert "RuntimeError" in error_msg
-
-    # Verify cleaned up
-    assert "reject_id" not in delegate._pending_calls
-
-
-@pytest.mark.asyncio
-async def test_reject_tool_call_unknown_id_no_crash() -> None:
-    """reject_tool_call() with unknown ID should log warning but not crash."""
-    # given
-    delegate = FrontendToolDelegate()
-
-    # when/then - Should not raise exception
-    delegate._reject_tool_call("unknown_id", "Error message")
-
-    # Verify state is clean
-    assert len(delegate._pending_calls) == 0
-
-
-# ============================================================
 # ID Mapper Integration Tests
 # ============================================================
 

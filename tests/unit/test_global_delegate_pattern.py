@@ -214,39 +214,6 @@ async def test_tool_timeout_when_future_never_resolved() -> None:
         del delegate._pending_calls["timeout_call"]
 
 
-@pytest.mark.asyncio
-async def test_tool_rejection_raises_runtime_error() -> None:
-    """Test that reject_tool_call() returns error when rejection occurs."""
-    delegate = frontend_delegate
-
-    # Register ID mapping
-    delegate._id_mapper.register("get_location", "reject_call")
-
-    mock_context = create_mock_tool_context(
-        invocation_id="reject_call",
-        session_state={"frontend_delegate": delegate, "confirmation_delegate": Mock()},
-    )
-
-    # Register delegate in registry
-    register_delegate("session-123", delegate)
-
-    # Start tool execution
-    async def execute_tool() -> dict[str, Any]:
-        return await get_location(tool_context=mock_context)
-
-    task = asyncio.create_task(execute_tool())
-    await asyncio.sleep(0.01)
-
-    # Reject the call
-    delegate._reject_tool_call("reject_call", "User denied location access")
-
-    # Should return error dict (execute_on_frontend catches RuntimeError and returns Error)
-    result = await task
-    assert result["success"] is False
-    assert "error" in result
-    assert "User denied location access" in result["error"]
-
-
 # ============================================================
 # Spy Tests - Verify Call Patterns
 # ============================================================
@@ -362,21 +329,14 @@ async def test_dead_code_backend_never_sends_tool_result_events() -> None:
 
     # Track all delegate method calls
     resolve_calls = []
-    reject_calls = []
 
     original_resolve = delegate.resolve_tool_result
-    original_reject = delegate._reject_tool_call
 
     def tracked_resolve(tool_call_id: str, result: dict[str, Any]) -> None:
         resolve_calls.append((tool_call_id, result))
         return original_resolve(tool_call_id, result)
 
-    def tracked_reject(tool_call_id: str, error_message: str) -> None:
-        reject_calls.append((tool_call_id, error_message))
-        return original_reject(tool_call_id, error_message)
-
     delegate.resolve_tool_result = tracked_resolve  # type: ignore
-    delegate._reject_tool_call = tracked_reject  # type: ignore
 
     try:
         mock_context = create_mock_tool_context(
@@ -401,13 +361,11 @@ async def test_dead_code_backend_never_sends_tool_result_events() -> None:
         assert len(resolve_calls) == 1
         assert resolve_calls[0][0] == "backend_test"
         assert resolve_calls[0][1] == {"success": True, "track": 1}
-        assert len(reject_calls) == 0  # No rejections
         assert result["success"] is True
 
     finally:
         # Restore original methods
         delegate.resolve_tool_result = original_resolve  # type: ignore
-        delegate._reject_tool_call = original_reject  # type: ignore
 
 
 @pytest.mark.asyncio
