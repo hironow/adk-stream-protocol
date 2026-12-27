@@ -9,8 +9,8 @@ adk_stream_protocol/transport/bidi_event_receiver.py	_handle_confirmation_approv
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_confirmation_approval	original_tool_call_id in pending_calls	branch	cleanup: a call that is already gone needs no delete
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.id and response_data is not None	branch	wire format: ADK types both fields as optional, and a confirmation without them names no call
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.id and response_data is not None	nesting	wire format: ADK types both fields as optional, and a confirmation without them names no call
-adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	branch	routing: ADK does not know this tool name, so this part goes to the approval handler (#54: next to another result it still gets into the session history)
-adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	nesting	routing: ADK does not know this tool name, so this part goes to the approval handler (#54: next to another result it still gets into the session history)
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	branch	routing: ADK does not know this tool name, so this part goes to the approval handler
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	func_resp.name == "adk_request_confirmation"	nesting	routing: ADK does not know this tool name, so this part goes to the approval handler
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	hasattr(part, "function_response") and part.function_response	branch	ADK format: a Part holds one of several payloads; the others are not for this handler
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	hasattr(part, "function_response") and part.function_response	nesting	ADK format: a Part holds one of several payloads; the others are not for this handler
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_function_response	response_data is not None	branch	wire format: ADK types the response as optional
@@ -27,7 +27,8 @@ adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content is not None	branch	log: a field of the report about an event that reached no queue
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content.parts or []	branch	ADK format: Content.parts is optional
 adk_stream_protocol/transport/bidi_event_receiver.py	_handle_message_event	text_content.parts or []	branch	ADK format: Content.parts is optional
-adk_stream_protocol/transport/bidi_event_receiver.py	_handle_tool_result_event	tool_call_id and result	branch	moves to the core in #54: it also drops an empty result, and then the tool waits until its timeout
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_tool_result_event	result is not None	branch	wire format: an event without a result answers no call; an empty result is an answer
+adk_stream_protocol/transport/bidi_event_receiver.py	_handle_tool_result_event	tool_call_id and result is not None	branch	wire format: an event without an ID or a result answers no call; the gap is logged
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type != "ping"	branch	log: pings come too often to be logged
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_chunk"	branch	routing: maps the event type of the WebSocket protocol to its handler
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_chunk"	nesting	routing: maps the event type of the WebSocket protocol to its handler

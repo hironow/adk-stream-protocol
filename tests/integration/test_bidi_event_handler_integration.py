@@ -37,61 +37,6 @@ from tests.utils.mocks import create_mock_session
 
 
 @pytest.mark.asyncio
-async def test_level2_message_event_with_real_frontend_delegate() -> None:
-    """
-    Level 2: Use real FrontendToolDelegate, mock Session and LiveRequestQueue.
-
-    Tests FrontendToolDelegate integration with BidiEventReceiver.
-    """
-    # given
-    mock_session = create_mock_session(session_id="session-123")
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock()
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
-    mock_queue = Mock()
-
-    # Real FrontendToolDelegate with real IDMapper
-    id_mapper = IDMapper()
-    id_mapper.register("process_payment", "function-call-456")
-    frontend_delegate = FrontendToolDelegate(id_mapper=id_mapper)
-
-    handler = BidiEventReceiver(
-        session=mock_session,
-        frontend_delegate=frontend_delegate,
-        live_request_queue=mock_queue,
-        bidi_agent_runner=mock_runner,
-    )
-
-    # Mock process_chat_message_for_bidi to return FunctionResponse
-    function_response = types.FunctionResponse(
-        id="function-call-456",
-        name="process_payment",
-        response={"confirmed": True, "amount": 100},
-    )
-    text_content = types.Content(parts=[types.Part(function_response=function_response)])
-
-    with patch(
-        "adk_stream_protocol.transport.bidi_event_receiver.process_chat_message_for_bidi",
-        return_value=([], text_content),
-    ):
-        event = {"type": "message", "version": "1.0", "messages": []}
-
-        # when
-        await handler._handle_message_event(event)
-
-        # then
-        # Should call append_event
-        mock_session_service.append_event.assert_called_once()
-
-        # Verify the Event was created correctly
-        call_args = mock_session_service.append_event.call_args[0]
-        event_arg = call_args[1]  # Second argument is the Event
-        assert event_arg.author == "user"
-        assert event_arg.content == text_content
-
-
-@pytest.mark.asyncio
 async def test_level2_tool_result_event_with_real_frontend_delegate() -> None:
     """
     Level 2: Use real FrontendToolDelegate for tool_result event handling.
@@ -181,9 +126,6 @@ async def test_level2_confirmation_flow_with_real_delegate() -> None:
         # Should resolve pending request
         assert pending_future.done()
         assert pending_future.result() == {"confirmed": True}
-
-        # Should call append_event
-        mock_session_service.append_event.assert_called_once()
 
 
 # ============================================================
@@ -314,7 +256,7 @@ async def test_level4_complete_message_flow() -> None:
         await handler._handle_message_event(event)
 
         # then
-        # Should send content to queue (not append_event, since it's not FunctionResponse)
+        # Should send content to queue
         mock_queue.send_content.assert_called_once_with(text_content)
 
 
@@ -384,7 +326,6 @@ async def test_level4_sequential_events() -> None:
     # then
     # Verify sequence
     assert mock_queue.send_content.call_count == 1  # Only first message
-    assert mock_session_service.append_event.call_count == 1  # FunctionResponse
     assert pending_future.done()
 
 

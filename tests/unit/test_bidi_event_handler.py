@@ -5,6 +5,7 @@ Tests BIDI event handling logic extracted from WebSocket handler.
 This enables testing with recorded chunk logs and isolated event processing.
 """
 
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -144,7 +145,7 @@ async def test_handle_message_event_sends_regular_text(mock_process) -> None:
 @pytest.mark.asyncio
 @patch("adk_stream_protocol.transport.bidi_event_receiver.process_chat_message_for_bidi")
 async def test_handle_message_event_handles_function_response(mock_process) -> None:
-    """handle_message_event() should handle FunctionResponse via append_event()."""
+    """handle_message_event() should hand a FunctionResponse to the waiting tool."""
     # given
     mock_session = create_mock_session()
     mock_session.id = "session-456"
@@ -176,12 +177,6 @@ async def test_handle_message_event_handles_function_response(mock_process) -> N
     await handler._handle_message_event(event)
 
     # then
-    # Should call append_event (not send_content)
-    mock_session_service.append_event.assert_called_once()
-    call_args = mock_session_service.append_event.call_args
-    assert call_args[0][0] is mock_session  # First arg is session
-
-    # Should resolve frontend tool result
     mock_delegate.resolve_tool_result.assert_called_once_with("call_789", {"confirmed": True})
 
 
@@ -331,8 +326,9 @@ async def test_handle_audio_chunk_event_missing_chunk() -> None:
 
 
 @pytest.mark.asyncio
-async def test_handle_tool_result_event_resolves_result() -> None:
-    """handle_tool_result_event() should resolve frontend tool result."""
+@pytest.mark.parametrize("result", [{"success": True, "data": "result_data"}, {}])
+async def test_handle_tool_result_event_resolves_result(result: dict[str, Any]) -> None:
+    """An empty result is a result too: without it the tool waits until its timeout."""
     # given
     mock_delegate = Mock()
     handler = BidiEventReceiver(
@@ -346,16 +342,14 @@ async def test_handle_tool_result_event_resolves_result() -> None:
         "type": "tool_result",
         "version": "1.0",
         "toolCallId": "call_999",
-        "result": {"success": True, "data": "result_data"},
+        "result": result,
     }
 
     # when
     await handler._handle_tool_result_event(event)
 
     # then
-    mock_delegate.resolve_tool_result.assert_called_once_with(
-        "call_999", {"success": True, "data": "result_data"}
-    )
+    mock_delegate.resolve_tool_result.assert_called_once_with("call_999", result)
 
 
 @pytest.mark.asyncio
@@ -578,32 +572,6 @@ async def test_handle_message_event_with_send_realtime_error_raises() -> None:
     ):
         with pytest.raises(RuntimeError, match="Realtime send failed"):
             await handler._handle_message_event(event)
-
-
-@pytest.mark.asyncio
-async def test_handle_function_response_with_append_event_error_raises() -> None:
-    """_handle_function_response() should propagate session_service.append_event errors."""
-    # given
-    mock_session_service = Mock()
-    mock_session_service.append_event = AsyncMock(side_effect=RuntimeError("Append event failed"))
-    mock_runner = Mock()
-    mock_runner.session_service = mock_session_service
-
-    handler = BidiEventReceiver(
-        session=create_mock_session(),
-        frontend_delegate=Mock(),
-        live_request_queue=Mock(),
-        bidi_agent_runner=mock_runner,
-    )
-
-    function_response = types.FunctionResponse(
-        id="func-123", name="test_function", response={"result": "ok"}
-    )
-    text_content = types.Content(parts=[types.Part(function_response=function_response)])
-
-    # when/then
-    with pytest.raises(RuntimeError, match="Append event failed"):
-        await handler._handle_function_response(text_content)
 
 
 @pytest.mark.asyncio

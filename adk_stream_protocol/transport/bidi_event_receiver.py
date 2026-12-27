@@ -18,7 +18,6 @@ import base64
 from typing import Any
 
 from google.adk.agents import LiveRequestQueue
-from google.adk.events import Event
 from google.adk.runners import Runner
 from google.adk.sessions import Session
 from google.genai import types
@@ -126,7 +125,7 @@ class BidiEventReceiver:
         1. Process AI SDK v6 message format → ADK format
         2. Separate image blobs from text parts
         3. Send images via send_realtime(), the earlier ones of the page first
-        4. Handle FunctionResponse specially (append to session history)
+        4. Hand a FunctionResponse to the tool that waits for it
         5. Send regular text via send_content(), the first after the conversation above it
         """
         # Flat structure: payload fields at same level as metadata
@@ -203,12 +202,10 @@ class BidiEventReceiver:
         """
         Handle FunctionResponse parts in message event.
 
-        Simplified confirmation flow (user suggestion 2025-12-26):
-        - adk_request_confirmation: Don't send to ADK, handle approval/rejection only
-        - Other tools: Add to session history via append_event() OR send via send_content()
+        - adk_request_confirmation: hand the verdict to the tool that waits for it
+        - Other tools: hand the result to the tool that waits for it
 
-        The key insight: We don't need to tell ADK about the confirmation flow.
-        We only send the FINAL tool result to ADK after user approval.
+        Neither goes into the session: ADK stores the result of a tool when the tool returns.
         """
         logger.info("[BIDI] Processing FunctionResponse")
 
@@ -231,12 +228,6 @@ class BidiEventReceiver:
                             f"response_data={content_for_log(response_data)}"
                         )
                     continue
-
-                # For non-confirmation tools, add to session history
-                logger.info(f"[BIDI] Adding {func_resp.name} FunctionResponse to session history")
-                event = Event(author="user", content=text_content)
-                await self._ag_runner.session_service.append_event(self._session, event)
-                logger.info(f"[BIDI] ✓ Added {func_resp.name} FunctionResponse to session history")
 
                 # Resolve frontend tool request (skip if id or response is None)
                 if tool_call_id and response_data is not None:
@@ -383,7 +374,7 @@ class BidiEventReceiver:
         tool_call_id = event.get("toolCallId")
         result = event.get("result")
 
-        if tool_call_id and result:
+        if tool_call_id and result is not None:
             self._delegate.resolve_tool_result(tool_call_id, result)
             logger.info(f"[BIDI] Resolved tool result for {tool_call_id}")
             return
