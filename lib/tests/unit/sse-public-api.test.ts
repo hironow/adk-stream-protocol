@@ -62,9 +62,7 @@ describe("lib/sse Public API", () => {
       {
         name: "creates options with forced new instance",
         config: { mode: "gemini", initialMessages: [], forceNewInstance: true },
-        // UUID format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-        expectedChatId:
-          /^chat-gemini--api-chat-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+        expectedChatId: /^chat-gemini--api-chat-[0-9A-Za-z]{16}$/,
         expectSendAuto: false,
       },
     ])("$name", ({ config, expectedChatId, expectSendAuto }) => {

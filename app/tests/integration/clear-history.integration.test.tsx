@@ -7,6 +7,7 @@
  * @vitest-environment jsdom
  */
 
+import { useChat } from "@ai-sdk/react";
 import {
   act,
   fireEvent,
@@ -69,6 +70,47 @@ describe("Clear History Integration", () => {
   afterEach(() => {
     global.WebSocket = originalWebSocket;
     vi.clearAllMocks();
+  });
+
+  describe("Chat ID", () => {
+    // The backend keeps one conversation for each ID, and tells a new one what the page shows
+    const chatId = () => vi.mocked(useChat).mock.lastCall?.[0]?.id;
+    const click = (name: RegExp) =>
+      act(async () => fireEvent.click(screen.getByRole("button", { name })));
+
+    it("should be a new one after every switch of the mode and after Clear History", async () => {
+      // given
+      mockMessages = [{ id: "1", role: "user", content: "Hello" }];
+      render(<ChatPage />);
+      const ids = [chatId()];
+
+      // when
+      for (const button of [
+        /ADK SSE/,
+        /ADK BIDI/,
+        /ADK SSE/,
+        /Clear History/,
+      ]) {
+        await click(button);
+        ids.push(chatId());
+      }
+
+      // then
+      expect(ids).not.toContain(undefined);
+      expect(new Set(ids).size).toBe(5);
+    });
+
+    it("should stay the same while the chat goes on", async () => {
+      // given
+      const { rerender } = render(<ChatPage />);
+      const id = chatId();
+
+      // when
+      rerender(<ChatPage />);
+
+      // then
+      expect(chatId()).toBe(id);
+    });
   });
 
   describe("Clear History Button", () => {

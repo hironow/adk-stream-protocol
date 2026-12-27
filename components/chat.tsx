@@ -53,6 +53,8 @@ export function Chat({
         mode,
         initialMessages, // P4-T9: Pass initialMessages from parent
         audioContext,
+        // A chat ID of its own: the backend keeps one conversation for each ID
+        forceNewInstance: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode],

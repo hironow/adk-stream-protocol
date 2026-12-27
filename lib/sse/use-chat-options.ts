@@ -20,6 +20,7 @@
  * - sendAutomaticallyWhen: Tool confirmation trigger (ADK SSE mode only)
  */
 
+import { generateId } from "ai";
 import { ChunkLoggingTransport } from "@/lib/chunk_logs";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
 import { sendAutomaticallyWhen } from "./send-automatically-when";
@@ -120,7 +121,7 @@ export function buildSseUseChatOptions({
   // This ensures a new Chat instance is created when the endpoint changes
   const endpointHash = endpoint.replace(/[^a-zA-Z0-9]/g, "-");
   const chatId = forceNewInstance
-    ? `chat-${mode}-${endpointHash}-${crypto.randomUUID()}`
+    ? `chat-${mode}-${endpointHash}-${generateId()}`
     : `chat-${mode}-${endpointHash}`;
 
   // Get API key from environment variable (for authenticated requests)

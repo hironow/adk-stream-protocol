@@ -20,6 +20,7 @@
  * - sendAutomaticallyWhen: Tool confirmation trigger logic
  */
 
+import { generateId } from "ai";
 import type { AudioContextValue } from "@/lib/audio-context";
 import { ChunkLoggingTransport } from "@/lib/chunk_logs";
 import type { UIMessageFromAISDKv6 } from "@/lib/utils";
@@ -158,7 +159,7 @@ export function buildBidiUseChatOptions({
   // while reusing the same instance for the same endpoint across re-renders
   const endpointHash = wsUrl.replace(/[^a-zA-Z0-9]/g, "-");
   const chatId = forceNewInstance
-    ? `chat-adk-bidi-${endpointHash}-${crypto.randomUUID()}`
+    ? `chat-adk-bidi-${endpointHash}-${generateId()}`
     : `chat-adk-bidi-${endpointHash}`;
 
   // Create WebSocket transport with optional audio context for voice mode
