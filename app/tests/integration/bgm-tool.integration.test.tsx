@@ -60,6 +60,9 @@ const answer = (output: {
   { type: "finish" },
 ];
 
+const NOT_READY =
+  "The audio of this page is not ready, so the music did not change.";
+
 function askForTrack2() {
   fireEvent.change(screen.getByLabelText("Type your chat message"), {
     target: { value: "Play track 2" },
@@ -154,21 +157,27 @@ describe("Music tool in the page", () => {
     expect(results).toEqual([
       {
         toolCallId: "call-1",
-        result: { success: false, error: "BGM channel not available" },
+        result: { success: false, error: NOT_READY },
       },
     ]);
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Failed");
   });
 
-  it("changes the music in SSE mode, where the backend needs no result", async () => {
-    // given
-    let requests = 0;
+  /** A backend that reports success at once, before it can know what the page did. */
+  function startSseBackend() {
+    const requests: Request[] = [];
     getServer().use(
-      http.post("http://localhost:8000/stream", () => {
-        requests++;
+      http.post("http://localhost:8000/stream", ({ request }) => {
+        requests.push(request);
         return createSseStreamResponse([...call, ...answer({ success: true })]);
       }),
     );
+    return requests;
+  }
+
+  it("changes the music in SSE mode, where the backend needs no result", async () => {
+    // given
+    const requests = startSseBackend();
     render(<Chat mode="adk-sse" />);
 
     // when
@@ -177,7 +186,32 @@ describe("Music tool in the page", () => {
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
     expect(audio.switchTrack).toHaveBeenCalledOnce();
-    expect(requests).toBe(1);
+    expect(requests).toHaveLength(1);
+    expect(screen.getByTestId("tool-state")).toHaveTextContent("Completed");
+  });
+
+  it("shows the failure in SSE mode when the audio is not ready, and hands it on", async () => {
+    // given
+    audio.isReady = false;
+    startSseBackend();
+    const handOn = vi.fn();
+    render(<Chat mode="adk-sse" onMessagesChange={handOn} />);
+
+    // when
+    askForTrack2();
+
+    // then
+    expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
+    expect(audio.switchTrack).not.toHaveBeenCalled();
+    expect(screen.getByTestId("tool-state")).toHaveTextContent("Failed");
+    expect(screen.getByText(NOT_READY)).toBeInTheDocument();
+    expect(handOn.mock.lastCall?.[0].at(-1).parts).toContainEqual(
+      expect.objectContaining({
+        toolCallId: "call-1",
+        state: "output-error",
+        errorText: NOT_READY,
+      }),
+    );
   });
 
   it.each([

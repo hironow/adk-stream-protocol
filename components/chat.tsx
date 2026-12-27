@@ -11,6 +11,7 @@ import {
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
 import { endOfOpenCall } from "@/lib/core/open-call";
+import { failedOnPage } from "@/lib/core/page-failure";
 import { PICTURE_TYPES, pictureError } from "@/lib/core/picture";
 import { decideToolStart } from "@/lib/core/tool-start";
 import { toolOutput, useToolExecutors } from "@/lib/hooks/use-tool-executors";
@@ -25,11 +26,15 @@ interface ChatProps {
   onStreamingChange?: (isStreaming: boolean) => void;
 }
 
-/** The messages of the former chat, without a call that only its backend could go on with */
-function carriedOver(messages: UIMessageFromAISDKv6[]): UIMessageFromAISDKv6[] {
+type MessagePart = UIMessageFromAISDKv6["parts"][number];
+
+function withChangedParts(
+  messages: UIMessageFromAISDKv6[],
+  change: (part: MessagePart) => object | null,
+): UIMessageFromAISDKv6[] {
   return messages.map((message) => ({
     ...message,
-    parts: message.parts?.map((part) => ({ ...part, ...endOfOpenCall(part) })),
+    parts: message.parts?.map((part) => ({ ...part, ...change(part) })),
   })) as UIMessageFromAISDKv6[];
 }
 
@@ -62,7 +67,8 @@ export function Chat({
     () =>
       buildUseChatOptions({
         mode,
-        initialMessages: carriedOver(initialMessages),
+        // Without a call that only the backend of the former chat could go on with
+        initialMessages: withChangedParts(initialMessages, endOfOpenCall),
         audioContext,
         // A chat ID of its own: the backend keeps one conversation for each ID
         forceNewInstance: true,
@@ -72,9 +78,12 @@ export function Chat({
   );
 
   const { execute } = useToolExecutors();
+  const [pageFailures, setPageFailures] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
 
   const {
-    messages,
+    messages: receivedMessages,
     sendMessage,
     status,
     error,
@@ -97,10 +106,21 @@ export function Chat({
           toolOutput(result) as Record<string, unknown>,
         );
       } else if (!result.success) {
-        console.warn(`[Chat] ${toolCall.toolName} failed: ${result.error}`);
+        const reason = result.error ?? "The page could not do this.";
+        setPageFailures((known) =>
+          new Map(known).set(toolCall.toolCallId, reason),
+        );
       }
     },
   });
+
+  const messages = useMemo(
+    () =>
+      withChangedParts(receivedMessages, (part) =>
+        failedOnPage(part, pageFailures),
+      ),
+    [receivedMessages, pageFailures],
+  );
 
   // DEBUG: Log messages array changes to understand sendAutomaticallyWhen behavior
   useEffect(() => {

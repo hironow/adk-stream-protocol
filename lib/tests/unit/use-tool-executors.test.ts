@@ -234,7 +234,7 @@ describe("use-tool-executors", () => {
       const result = await executeChangeBgm({ track: 1 }, deps);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe("BGM channel not available");
+      expect(result.error).toContain("did not change");
     });
   });
 

@@ -77,8 +77,11 @@ test.describe("Tool Execution UI (Core)", () => {
   test("should show multiple tool invocations in sequence", async ({
     page,
   }) => {
-    // Given
+    // Given: The first track is loaded
     await selectBackendMode(page, "adk-sse");
+    await expect(
+      page.getByRole("button", { name: "Background music track 1" }),
+    ).toHaveAttribute("aria-busy", "false");
 
     // When: A request that needs two tools
     await sendTextMessage(
@@ -89,6 +92,9 @@ test.describe("Tool Execution UI (Core)", () => {
     // Then
     await expect(toolNames(page)).toHaveText(["get_weather", "change_bgm"]);
     await expect(toolStates(page)).toHaveText(["Completed", "Completed"]);
+    await expect(
+      page.getByRole("button", { name: "Background music track 2" }),
+    ).toBeVisible();
   });
 
   test("should preserve tool results when switching modes", async ({

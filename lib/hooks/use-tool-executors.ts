@@ -90,7 +90,11 @@ export async function executeChangeBgm(
   const { bgmChannel } = deps;
 
   if (!bgmChannel) {
-    return { success: false, error: "BGM channel not available" };
+    return {
+      success: false,
+      error:
+        "The audio of this page is not ready, so the music did not change.",
+    };
   }
 
   const requestedTrack = input.track as number | undefined;
