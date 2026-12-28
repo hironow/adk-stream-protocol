@@ -11,7 +11,7 @@
 
 import { useCallback, useMemo } from "react";
 import { type AudioContextValue, useAudio } from "@/lib/audio-context";
-import { decideBgmTrack, MUSIC_NOT_LOADED } from "@/lib/core/bgm-track";
+import { decideBgmTrack } from "@/lib/core/bgm-track";
 
 // ============================================================================
 // Types
@@ -84,31 +84,13 @@ export async function executeChangeBgm(
 ): Promise<ToolExecutorResult> {
   const { bgmChannel } = deps;
 
-  if (bgmChannel.state === "failed") {
-    return { success: false, error: MUSIC_NOT_LOADED };
-  }
+  const track = input.track as number | undefined;
+  const decision = decideBgmTrack(track, bgmChannel.state);
+  if (!decision.accepted) return { success: false, error: decision.error };
 
-  const requestedTrack = input.track as number | undefined;
-  const decision = decideBgmTrack(requestedTrack, bgmChannel.currentTrack);
-  console.info(`[executeChangeBgm] Track ${requestedTrack}: ${decision}`);
-  if (decision === "unknown") {
-    return {
-      success: false,
-      error: `There is no track ${requestedTrack}, only 1 and 2`,
-    };
-  }
-  if (decision === "switch") bgmChannel.switchTrack();
-
-  return {
-    success: true,
-    output: {
-      track: requestedTrack,
-      message:
-        bgmChannel.state === "loading"
-          ? `Track ${requestedTrack} plays as soon as the music has loaded`
-          : `BGM changed to track ${requestedTrack}`,
-    },
-  };
+  bgmChannel.switchTrack(decision.index);
+  console.info(`[executeChangeBgm] ${decision.message}`);
+  return { success: true, output: { track, message: decision.message } };
 }
 
 // ============================================================================

@@ -525,7 +525,7 @@ describe("AudioProvider", () => {
         expect(result.current.isReady).toBe(true);
       });
 
-      result.current.bgmChannel.switchTrack();
+      result.current.bgmChannel.switchTrack(1);
 
       await waitFor(() => {
         expect(result.current.bgmChannel.currentTrack).toBe(1);
@@ -544,14 +544,14 @@ describe("AudioProvider", () => {
       });
 
       // Switch to track 1
-      result.current.bgmChannel.switchTrack();
+      result.current.bgmChannel.switchTrack(1);
 
       await waitFor(() => {
         expect(result.current.bgmChannel.currentTrack).toBe(1);
       });
 
       // Switch back to track 0
-      result.current.bgmChannel.switchTrack();
+      result.current.bgmChannel.switchTrack(0);
 
       await waitFor(() => {
         expect(result.current.bgmChannel.currentTrack).toBe(0);
@@ -574,11 +574,37 @@ describe("AudioProvider", () => {
       const mockGain2 = (global.AudioContext as any).mock.results[0].value
         .createGain.mock.results[1].value;
 
-      result.current.bgmChannel.switchTrack();
+      result.current.bgmChannel.switchTrack(1);
 
       // Verify setTargetAtTime was called for crossfade
       expect(mockGain1.gain.setTargetAtTime).toHaveBeenCalled();
       expect(mockGain2.gain.setTargetAtTime).toHaveBeenCalled();
+    });
+
+    it("plays the track of the last call when two calls come at once", async () => {
+      // given
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.isReady).toBe(true);
+      });
+
+      // when
+      act(() => {
+        result.current.bgmChannel.switchTrack(1);
+        result.current.bgmChannel.switchTrack(0);
+      });
+
+      // then
+      expect(result.current.bgmChannel.currentTrack).toBe(0);
+      expect(
+        (
+          global.AudioContext as any
+        ).mock.results[0].value.createGain.mock.results.map(
+          ({ value }: any) => value.gain.setTargetAtTime.mock.lastCall[0],
+        ),
+      ).toEqual([0.3, 0]);
     });
 
     it("starts silent in a hidden tab, and plays when the tab is shown", async () => {
@@ -627,7 +653,7 @@ describe("AudioProvider", () => {
       expect(result.current.bgmChannel.state).toBe("loading");
 
       // when
-      act(() => result.current.bgmChannel.switchTrack());
+      act(() => result.current.bgmChannel.switchTrack(1));
 
       // then
       expect(result.current.bgmChannel.currentTrack).toBe(1);
@@ -670,7 +696,7 @@ describe("AudioProvider", () => {
           ),
         );
 
-      act(() => result.current.bgmChannel.switchTrack());
+      act(() => result.current.bgmChannel.switchTrack(1));
       expect(volumes()).toEqual([0, 0.3]);
 
       voice("playback-started");

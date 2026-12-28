@@ -64,7 +64,7 @@ export interface AudioContextValue {
   bgmChannel: {
     state: BgmState;
     currentTrack: number; // 0: bgm.wav, 1: bgm2.wav. While the music loads: the one it starts with
-    switchTrack: () => void;
+    switchTrack: (track: number) => void;
   };
 
   // Future: SFX channel
@@ -387,12 +387,14 @@ export function AudioProvider({ children }: AudioProviderProps) {
 
   // BGM channel methods
   const bgmState = decideBgmState({ isReady, error });
-  const switchTrack = useCallback(() => {
-    const nextTrack = currentBgmTrack === 0 ? 1 : 0;
-    setCurrentBgmTrack(nextTrack);
-    currentBgmTrackRef.current = nextTrack;
-    fadeBgm(0.6);
-  }, [currentBgmTrack, fadeBgm]);
+  const switchTrack = useCallback(
+    (track: number) => {
+      setCurrentBgmTrack(track);
+      currentBgmTrackRef.current = track;
+      fadeBgm(0.6);
+    },
+    [fadeBgm],
+  );
 
   const value: AudioContextValue = useMemo(
     () => ({

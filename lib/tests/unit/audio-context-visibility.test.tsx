@@ -192,7 +192,7 @@ describe("AudioContext - Tab Visibility Handling", () => {
 
     // Switch to track 2
     act(() => {
-      result.current.bgmChannel.switchTrack();
+      result.current.bgmChannel.switchTrack(1);
     });
 
     // Hide tab

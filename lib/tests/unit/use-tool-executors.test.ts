@@ -172,104 +172,38 @@ describe("use-tool-executors", () => {
   });
 
   describe("executeChangeBgm", () => {
-    it("switches track when current track differs from target", async () => {
-      const mockBgmChannel = {
-        state: "ready" as const,
-        currentTrack: 0,
-        switchTrack: vi.fn(),
-      };
-
-      const deps: ToolExecutorDependencies = {
-        bgmChannel: mockBgmChannel,
-      };
-
-      // Request track 2 (1-indexed), target audio track is 1 (0-indexed)
-      const result = await executeChangeBgm({ track: 2 }, deps);
-
-      expect(result.success).toBe(true);
-      expect(mockBgmChannel.switchTrack).toHaveBeenCalledTimes(1);
-      expect(result.output).toEqual({
-        track: 2,
-        message: "BGM changed to track 2",
-      });
-    });
-
-    it("does not switch track when already on target", async () => {
-      const mockBgmChannel = {
-        state: "ready" as const,
-        currentTrack: 1, // Already on track 2 (0-indexed = 1)
-        switchTrack: vi.fn(),
-      };
-
-      const deps: ToolExecutorDependencies = {
-        bgmChannel: mockBgmChannel,
-      };
-
-      // Request track 2 (1-indexed), target audio track is 1 (0-indexed)
-      const result = await executeChangeBgm({ track: 2 }, deps);
-
-      expect(result.success).toBe(true);
-      expect(mockBgmChannel.switchTrack).not.toHaveBeenCalled();
-    });
-
     it.each([
-      undefined,
-      0,
-      3,
-    ])("refuses track %s, which does not exist", async (track) => {
-      const bgmChannel = {
-        state: "ready" as const,
-        currentTrack: 1,
-        switchTrack: vi.fn(),
-      };
-
-      const result = await executeChangeBgm({ track }, { bgmChannel });
-
-      expect(result).toEqual({
-        success: false,
-        error: `There is no track ${track}, only 1 and 2`,
-      });
-      expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      { track: 2, switches: 1 },
-      { track: 1, switches: 0 },
-    ])("takes track $track while the music loads, and says when it will play", async ({
+      { track: 1, state: "ready", index: 0 },
+      { track: 2, state: "ready", index: 1 },
+      { track: 2, state: "loading", index: 1 },
+    ] as const)("chooses track $track while the music is $state", async ({
       track,
-      switches,
+      state,
+      index,
     }) => {
-      const bgmChannel = {
-        state: "loading" as const,
-        currentTrack: 0,
-        switchTrack: vi.fn(),
-      };
+      const bgmChannel = { state, currentTrack: 0, switchTrack: vi.fn() };
 
       const result = await executeChangeBgm({ track }, { bgmChannel });
 
       expect(result).toEqual({
         success: true,
-        output: {
-          track,
-          message: `Track ${track} plays as soon as the music has loaded`,
-        },
+        output: { track, message: expect.stringContaining(`rack ${track}`) },
       });
-      expect(bgmChannel.switchTrack).toHaveBeenCalledTimes(switches);
+      expect(bgmChannel.switchTrack.mock.calls).toEqual([[index]]);
     });
 
-    it("returns an error when the music could not load", async () => {
-      const bgmChannel = {
-        state: "failed" as const,
-        currentTrack: 0,
-        switchTrack: vi.fn(),
-      };
+    it.each([
+      { track: 3, state: "ready" },
+      { track: 2, state: "failed" },
+    ] as const)("leaves the music alone for track $track while it is $state", async ({
+      track,
+      state,
+    }) => {
+      const bgmChannel = { state, currentTrack: 0, switchTrack: vi.fn() };
 
-      const result = await executeChangeBgm({ track: 2 }, { bgmChannel });
+      const result = await executeChangeBgm({ track }, { bgmChannel });
 
-      expect(result).toEqual({
-        success: false,
-        error: "The music of this page could not load, so no track plays.",
-      });
+      expect(result).toEqual({ success: false, error: expect.any(String) });
       expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     });
   });

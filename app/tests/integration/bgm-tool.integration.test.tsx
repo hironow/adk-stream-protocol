@@ -134,7 +134,7 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(bgmChannel.switchTrack).toHaveBeenCalledOnce();
+    expect(bgmChannel.switchTrack.mock.calls).toEqual([[1]]);
     expect(results).toEqual([
       { toolCallId: "call-1", result: { track: 2, message } },
     ]);
@@ -188,7 +188,7 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(bgmChannel.switchTrack).toHaveBeenCalledOnce();
+    expect(bgmChannel.switchTrack.mock.calls).toEqual([[1]]);
     expect(requests).toHaveLength(1);
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Completed");
   });
@@ -215,6 +215,33 @@ describe("Music tool in the page", () => {
         errorText: NOT_LOADED,
       }),
     );
+  });
+
+  it("plays the last track when one answer asks for two", async () => {
+    // given
+    const back = call.slice(1).map((chunk) => ({
+      ...chunk,
+      toolCallId: "call-2",
+      ...("input" in chunk && { input: { track: 1 } }),
+    })) as UIMessageChunkFromAISDKv6[];
+    getServer().use(
+      http.post("http://localhost:8000/stream", () =>
+        createSseStreamResponse([
+          ...call,
+          ...back,
+          { type: "tool-output-available", toolCallId: "call-2", output: {} },
+          ...answer({ success: true }),
+        ]),
+      ),
+    );
+    render(<Chat mode="adk-sse" />);
+
+    // when
+    askForTrack2();
+
+    // then
+    expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
+    expect(bgmChannel.switchTrack.mock.calls).toEqual([[1], [0]]);
   });
 
   it("shows the failure when the music cannot load after the change", async () => {

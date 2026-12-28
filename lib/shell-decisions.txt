@@ -17,10 +17,7 @@ lib/bidi/use-chat-options.ts	buildBidiUseChatOptions	typeof window !== "undefine
 lib/chunk_logs/chunk-logging-transport.ts	start	done	branch	stream: the reader says when the stream ends
 lib/chunk_logs/chunk-logging-transport.ts	start	done	nesting	stream: the reader says when the stream ends
 lib/chunk_logs/chunk-logging-transport.ts	start	true	branch	stream: reads until the reader says that the stream ends
-lib/hooks/use-tool-executors.ts	executeChangeBgm	bgmChannel.state === "failed"	branch	acts on decideBgmState of the core, which the audio context asks
-lib/hooks/use-tool-executors.ts	executeChangeBgm	bgmChannel.state === "loading"	branch	acts on decideBgmState of the core: the answer says that the track plays later
-lib/hooks/use-tool-executors.ts	executeChangeBgm	decision === "switch"	branch	acts on decideBgmTrack of the core
-lib/hooks/use-tool-executors.ts	executeChangeBgm	decision === "unknown"	branch	acts on decideBgmTrack of the core
+lib/hooks/use-tool-executors.ts	executeChangeBgm	!decision.accepted	branch	acts on decideBgmTrack of the core
 lib/hooks/use-tool-executors.ts	executeGetLocation	error instanceof Error	branch	browser format: a GeolocationPositionError is not an Error, so it gets the general text
 lib/hooks/use-tool-executors.ts	toolOutput	result.success	branch	wire format: a failed tool sends its error in the same form as a tool of the server
 lib/hooks/use-tool-executors.ts	useToolExecutors	!executor	branch	lookup: a tool that the page does not run answers with an error
