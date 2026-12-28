@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  endOfFailedCall,
   endOfLostCall,
   endOfOpenCall,
   endOfStoppedCall,
@@ -100,15 +101,17 @@ describe("isCallOpen", () => {
   });
 });
 
-describe("endOfStoppedCall", () => {
+describe.each([
+  ["endOfStoppedCall", endOfStoppedCall, "The answer was stopped"],
+  ["endOfFailedCall", endOfFailedCall, "The answer failed"],
+])("%s", (_name, endOfCall, event) => {
   const PAYMENT = "tool-process_payment";
 
   it("ends a call that waits for approval when its session is gone (BIDI)", () => {
     const call = { type: PAYMENT, state: "approval-requested" };
-    expect(endOfStoppedCall(call, "adk-bidi")).toEqual({
+    expect(endOfCall(call, "adk-bidi")).toEqual({
       state: "output-error",
-      errorText:
-        "The answer was stopped before you approved this, so it did not run. Ask again if you still need it.",
+      errorText: `${event} before you approved this, so it did not run. Ask again if you still need it.`,
       approval: undefined,
     });
   });
@@ -118,27 +121,26 @@ describe("endOfStoppedCall", () => {
     "gemini",
   ])("keeps a call that waits for approval in %s", (mode) => {
     const call = { type: PAYMENT, state: "approval-requested" };
-    expect(endOfStoppedCall(call, mode)).toBeNull();
+    expect(endOfCall(call, mode)).toBeNull();
   });
 
   it.each([
-    "adk-bidi",
-    "adk-sse",
-    "gemini",
-  ])("ends a call without a result in %s, but does not claim that it had no effect", (mode) => {
-    const call = { type: PAYMENT, state: "input-available" };
-    expect(endOfStoppedCall(call, mode)).toEqual({
+    ["adk-bidi", "input-available"],
+    ["adk-sse", "input-available"],
+    ["gemini", "input-available"],
+    ["adk-sse", "approval-responded"],
+  ])("ends a call without a result in %s (%s), but does not claim that it had no effect", (mode, state) => {
+    expect(endOfCall({ type: PAYMENT, state }, mode)).toEqual({
       state: "output-error",
-      errorText:
-        "The answer was stopped before a result came. The tool may have run, so check before you ask again.",
+      errorText: `${event} before a result came. The tool may have run, so check before you ask again.`,
       approval: undefined,
     });
   });
 
   it("leaves a call with a result, and a text, as they are", () => {
     const result = { type: PAYMENT, state: "output-available" };
-    expect(endOfStoppedCall(result, "adk-bidi")).toBeNull();
+    expect(endOfCall(result, "adk-bidi")).toBeNull();
     const text = { type: "text", state: "streaming" };
-    expect(endOfStoppedCall(text, "adk-bidi")).toBeNull();
+    expect(endOfCall(text, "adk-bidi")).toBeNull();
   });
 });

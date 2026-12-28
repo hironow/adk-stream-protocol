@@ -11,6 +11,7 @@ import {
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
 import {
+  endOfFailedCall,
   endOfLostCall,
   endOfOpenCall,
   endOfStoppedCall,
@@ -98,11 +99,12 @@ export function Chat({
     setMessages,
   } = useChat({
     ...useChatOptions,
-    // In the BIDI mode a failed answer ends its connection, and the calls end with it. The other
-    // backends keep the chat, and can still take an approval.
+    // The BIDI connection ends with its answer: the next message opens a new one
     onError: () => {
       transport?._close();
-      transport?.onConnectionLost?.();
+      setMessages((shown) =>
+        withChangedParts(shown, (part) => endOfFailedCall(part, mode)),
+      );
     },
     // Called only while an answer streams in, not for the calls of an older chat
     onToolCall: async ({ toolCall }) => {

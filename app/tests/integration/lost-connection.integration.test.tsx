@@ -188,7 +188,7 @@ describe("Answer that fails while a tool of the server runs", () => {
     expect(await screen.findByText(error)).toBeVisible();
     await waitFor(() => expect(states()).toEqual(["Completed", "Failed"]));
     expect(
-      screen.getByText(/^The connection was closed before a result came/),
+      screen.getByText(/^The answer failed before a result came/),
     ).toBeVisible();
     expect(getConnections()[0].readyState).toBe(WebSocket.CLOSED);
     await wait();
