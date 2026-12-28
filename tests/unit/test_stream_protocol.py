@@ -10,6 +10,7 @@ https://v6.ai-sdk.dev/docs/ai-sdk-ui/stream-protocol
 
 import asyncio
 import base64
+from collections.abc import AsyncGenerator
 from typing import Any
 from unittest.mock import Mock
 
@@ -1365,6 +1366,35 @@ class TestMetadataInFinishEvent:
         assert "messageMetadata" in finish_event
         assert "modelVersion" in finish_event["messageMetadata"]
         assert finish_event["messageMetadata"]["modelVersion"] == "gemini-2.0-flash-001"
+
+
+async def test_a_cancelled_answer_gets_no_final_events() -> None:
+    # given
+    async def answer() -> AsyncGenerator[Event]:
+        yield create_event("model", create_content("model", [create_text_part("1 2 3")]))
+        await asyncio.Event().wait()
+
+    events: list[str] = []
+    is_talking = asyncio.Event()
+
+    async def collect() -> None:
+        async for sse_event in stream_adk_to_ai_sdk(answer()):
+            events.append(sse_event)
+            if "text-delta" in sse_event:
+                is_talking.set()
+
+    collecting = asyncio.create_task(collect())
+    await is_talking.wait()
+    await asyncio.sleep(0)
+    before = list(events)
+
+    # when
+    collecting.cancel()
+    await asyncio.wait([collecting])
+
+    # then
+    assert collecting.cancelled()
+    assert events == before
 
 
 class TestFinishReasonMapping:

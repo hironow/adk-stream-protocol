@@ -302,7 +302,7 @@ class StreamProtocolConverter:
 
         # Track metadata for BIDI mode finalization
         # In BIDI mode (WebSocket), stream doesn't end until connection closes,
-        # so finally block in stream_adk_to_ai_sdk doesn't execute per turn.
+        # so the end of stream_adk_to_ai_sdk doesn't execute per turn.
         # We use MetadataExtractor to accumulate metadata in the converter instance.
         self._metadata = MetadataExtractor(agent_model=agent_model)
 
@@ -1245,34 +1245,34 @@ async def stream_adk_to_ai_sdk(
     except Exception as e:
         logger.error(f"[stream_adk_to_ai_sdk] Exception: {error_for_log(e)}")
         error_list.append(e)
-    finally:
-        logger.info("[FINALIZE] Entering finally block")
-        # Send final events with accumulated metadata (from MetadataExtractor)
-        error = error_list[-1] if len(error_list) > 0 else None
-        logger.info(f"[FINALIZE] Accumulated usage_metadata: {metadata_extractor.usage_metadata!r}")
 
-        # DEBUG: Log final model_version
-        logger.debug(f"[MODEL_VERSION] Final value: {metadata_extractor.model_version!r}")
+    # Send final events with accumulated metadata (from MetadataExtractor).
+    # Not in a `finally`: nobody reads the events of a cancelled stream.
+    error = error_list[-1] if len(error_list) > 0 else None
+    logger.info(f"[FINALIZE] Accumulated usage_metadata: {metadata_extractor.usage_metadata!r}")
 
-        if error:
-            logger.error(f"[FINALIZE] Sending error: {type(error).__name__}")
+    # DEBUG: Log final model_version
+    logger.debug(f"[MODEL_VERSION] Final value: {metadata_extractor.model_version!r}")
 
-        async for final_event in converter.finalize(
-            usage_metadata=metadata_extractor.usage_metadata,
-            error=error,
-            finish_reason=metadata_extractor.finish_reason,
-            grounding_metadata=metadata_extractor.grounding_metadata,
-            citation_metadata=metadata_extractor.citation_metadata,
-            cache_metadata=metadata_extractor.cache_metadata,
-            model_version=metadata_extractor.model_version,
-        ):
-            # Chunk Logger: Record final SSE event (output)
-            # Log raw SSE string to avoid encoding/decoding issues
-            chunk_logger.log_chunk(
-                location="backend-sse-event",
-                direction="out",
-                chunk=final_event,
-                mode=mode,
-            )
+    if error:
+        logger.error(f"[FINALIZE] Sending error: {type(error).__name__}")
 
-            yield final_event
+    async for final_event in converter.finalize(
+        usage_metadata=metadata_extractor.usage_metadata,
+        error=error,
+        finish_reason=metadata_extractor.finish_reason,
+        grounding_metadata=metadata_extractor.grounding_metadata,
+        citation_metadata=metadata_extractor.citation_metadata,
+        cache_metadata=metadata_extractor.cache_metadata,
+        model_version=metadata_extractor.model_version,
+    ):
+        # Chunk Logger: Record final SSE event (output)
+        # Log raw SSE string to avoid encoding/decoding issues
+        chunk_logger.log_chunk(
+            location="backend-sse-event",
+            direction="out",
+            chunk=final_event,
+            mode=mode,
+        )
+
+        yield final_event
