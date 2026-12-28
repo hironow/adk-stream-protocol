@@ -396,6 +396,39 @@ describe("MessageComponent", () => {
       expect(screen.getByText("Assistant")).toBeInTheDocument();
     });
 
+    it("should not show the marks that the AI SDK sets between the steps of an answer", () => {
+      const message = {
+        id: "msg-14",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          { type: "text", text: "The first step" },
+          { type: "step-start" },
+          { type: "text", text: "The second step" },
+        ],
+      } as UIMessageFromAISDKv6;
+
+      render(<MessageComponent message={message} />);
+
+      expect(screen.getByTestId("message-content")).toHaveTextContent(
+        /^The first step\s*The second step$/,
+      );
+    });
+
+    it("should still show a part that it does not know", () => {
+      const message = {
+        id: "msg-15",
+        role: "assistant",
+        parts: [{ type: "source-url", sourceId: "1", url: "https://a.test" }],
+      } as UIMessageFromAISDKv6;
+
+      render(<MessageComponent message={message} />);
+
+      expect(
+        screen.getByText("Unknown part type: source-url"),
+      ).toBeInTheDocument();
+    });
+
     it("should handle message with mixed content types", () => {
       const message: UIMessageFromAISDKv6 = {
         id: "msg-13",

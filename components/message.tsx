@@ -432,6 +432,9 @@ export function MessageComponent({
               );
             }
 
+            // The AI SDK marks the start of each step of an answer: nothing to show
+            if (part.type === "step-start") return null;
+
             // Unknown part type - debug view
             return (
               <details
