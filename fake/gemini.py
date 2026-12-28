@@ -3,7 +3,8 @@
 It finds the tools to call with a few rules on the text of the request, and answers
 in the order of events that the real Gemini uses (see fixtures/frontend/). Asked what it
 remembers ("覚えて"), it repeats what it read from the user. Asked to go slowly ("ゆっくり"), it
-counts, and takes its time.
+counts, and takes its time. Told goodbye, the live one answers and then ends its session, as the
+Live API does at its time limit.
 """
 
 import asyncio
@@ -17,6 +18,7 @@ from typing import Any
 from google.adk.models import BaseLlm, LlmRequest, LlmResponse
 from google.adk.models.base_llm_connection import BaseLlmConnection
 from google.genai import types
+from websockets.exceptions import ConnectionClosedOK
 
 
 _GREETING = "偽モデルの応答です。"
@@ -61,12 +63,12 @@ class FakeGemini(BaseLlm):
         )
 
     @contextlib.asynccontextmanager
-    async def connect(self, llm_request: LlmRequest) -> AsyncIterator[BaseLlmConnection]:
+    async def connect(self, llm_request: LlmRequest) -> AsyncIterator[FakeLiveConnection]:
         """Open a live conversation."""
-        yield _FakeLiveConnection(self.model)
+        yield FakeLiveConnection(self.model)
 
 
-class _FakeLiveConnection(BaseLlmConnection):
+class FakeLiveConnection(BaseLlmConnection):
     """Asks for one tool, waits for its result, and only then goes on, as the Live API does.
 
     From gemini-live-1 on, a model asks for all tools at once, can answer in several turns, and
@@ -77,7 +79,7 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._model = model
         self._heard: list[str] = []
         self._is_gemini_live_1_or_newer = model.startswith("gemini-live-")
-        self._responses: asyncio.Queue[tuple[float, LlmResponse]] = asyncio.Queue()
+        self._responses: asyncio.Queue[tuple[float, LlmResponse | Exception]] = asyncio.Queue()
         self._open_calls: list[types.FunctionCall] = []
         self._results: list[types.FunctionResponse] = []
         self._awaited_results = 0
@@ -99,6 +101,8 @@ class _FakeLiveConnection(BaseLlmConnection):
             return
         if not self._open_calls:
             self._speak_answer()
+            if self._heard and _says_goodbye(self._heard[-1]):
+                self.end_session(ConnectionClosedOK(None, None))
             return
         for _ in self._open_calls[: None if self._is_gemini_live_1_or_newer else 1]:
             self._call_next_tool()
@@ -115,12 +119,18 @@ class _FakeLiveConnection(BaseLlmConnection):
         while True:
             pause, response = await self._responses.get()
             await asyncio.sleep(pause)
+            if isinstance(response, Exception):
+                raise response
             yield response
             if response.turn_complete:
                 return
 
     async def close(self) -> None:
         pass
+
+    def end_session(self, end: Exception) -> None:
+        """Close the connection from the side of the model, after what it has said so far."""
+        self._responses.put_nowait((0, end))
 
     def _call_next_tool(self) -> None:
         call = self._open_calls.pop(0)
@@ -165,6 +175,10 @@ def _new_message(prompt: str) -> str:
 
 def _wants_it_slowly(prompt: str) -> bool:
     return re.search(r"ゆっくり|slowly", _new_message(prompt), re.IGNORECASE) is not None
+
+
+def _says_goodbye(prompt: str) -> bool:
+    return re.search(r"さようなら|goodbye", _new_message(prompt), re.IGNORECASE) is not None
 
 
 def _requested_calls(prompt: str) -> list[types.FunctionCall]:

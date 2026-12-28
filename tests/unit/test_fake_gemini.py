@@ -8,6 +8,7 @@ import pytest
 from google.adk.models import LlmRequest, LlmResponse
 from google.adk.models.base_llm_connection import BaseLlmConnection
 from google.genai import types
+from websockets.exceptions import ConnectionClosedOK
 
 from fake.gemini import FakeGemini
 
@@ -171,6 +172,17 @@ async def test_long_text_does_not_hold_up_the_other_requests(repeated: str) -> N
 
     assert calls(content) == []
     assert time.perf_counter() - start < 1  # 2 to 10 seconds when the rules read the text twice
+
+
+async def test_live_model_ends_its_session_after_a_goodbye() -> None:
+    async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
+        # when
+        await connection.send_content(user("さようなら"))
+
+        # then
+        assert (await receive_turn(connection))[-1].turn_complete
+        with pytest.raises(ConnectionClosedOK):
+            await receive_turn(connection)
 
 
 async def receive_turn(connection: BaseLlmConnection) -> list[LlmResponse]:

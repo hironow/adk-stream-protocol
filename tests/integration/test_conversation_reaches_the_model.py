@@ -196,7 +196,7 @@ def test_sse_mode_takes_an_approval_in_a_chat_with_an_earlier_part(
 def heard(monkeypatch: pytest.MonkeyPatch) -> list[types.Content | types.Blob]:
     """Everything that the live model heard, in the order in which it came."""
     received: list[types.Content | types.Blob] = []
-    connection = gemini._FakeLiveConnection
+    connection = gemini.FakeLiveConnection
     send_content, send_realtime = connection.send_content, connection.send_realtime
 
     async def recorded_content(self: Any, content: types.Content) -> None:
