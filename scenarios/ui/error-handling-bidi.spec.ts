@@ -192,11 +192,8 @@ test.describe("BIDI Error Handling", () => {
     // when - send valid ping first
     ws.send(JSON.stringify({ type: "ping", timestamp: Date.now() }));
 
-    // Wait for pong response
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
     // then - should receive pong
-    expect(messages.length).toBeGreaterThan(0);
+    await expect.poll(() => messages.length).toBeGreaterThan(0);
     const pongMessage = JSON.parse(messages[0]);
     expect(pongMessage.type).toBe("pong");
 
