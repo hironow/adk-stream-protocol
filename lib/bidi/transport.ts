@@ -26,6 +26,7 @@
  */
 
 import type { AudioContextValue } from "../audio-context";
+import { chooseConnection } from "../core/connection";
 import type {
   ChatRequestOptionsFromAISDKv6,
   ChatTransportFromAISDKv6,
@@ -110,6 +111,9 @@ export interface WebSocketChatTransportConfig {
 const BACKEND_RESPONSE_TIMEOUT_MS = 60000;
 
 export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
+  /** Called when a connection closes that the page did not close */
+  public onConnectionLost: (() => void) | undefined;
+
   private config: WebSocketChatTransportConfig;
   private ws: WebSocket | null = null;
 
@@ -178,6 +182,15 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
   // NOTE: Event sending methods have been refactored to lib/bidi/event_sender.ts
   // All sending is now delegated to eventSender instance
   //
+
+  /** Whether the server can still take something for the calls of this connection */
+  public get isConnected(): boolean {
+    return (
+      this.ws !== null &&
+      this.ws.readyState !== WebSocket.CLOSING &&
+      this.ws.readyState !== WebSocket.CLOSED
+    );
+  }
 
   /**
    * PUBLIC API: End the voice of the answer, also of what still comes
@@ -320,12 +333,22 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
       start: async (controller) => {
         try {
           // Check if we can reuse existing connection
-          const needsNewConnection =
-            !this.ws ||
-            this.ws.readyState === WebSocket.CLOSED ||
-            this.ws.readyState === WebSocket.CLOSING;
+          const connection = chooseConnection({
+            isConnected: this.isConnected,
+            hadConnection: this.currentController !== null,
+            isNewMessage,
+          });
 
-          if (needsNewConnection) {
+          if (connection === "none") {
+            throw new Error(
+              "The connection was closed, so your answer did not reach the model. Send a new message to go on.",
+            );
+          }
+
+          if (connection === "new") {
+            // Its close event would come too late: the next connection has its place then
+            if (this.ws?.readyState === WebSocket.CLOSING) this._handleLoss();
+
             // Create WebSocket connection
             this.ws = new WebSocket(url);
 
@@ -395,16 +418,7 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
               };
 
               const ws = this.ws;
-              ws.onclose = () => {
-                // A connection can close late, when the next one already has the ping
-                if (this.ws === ws) this._stopPing();
-                try {
-                  controller.close();
-                } catch (_err) {
-                  // Controller already closed - ignore error (common in tests)
-                  // Suppress logging as this is expected behavior during cleanup
-                }
-              };
+              ws.onclose = () => this._handleClose(ws, controller);
             }
           } else {
             // Reuse existing connection
@@ -476,16 +490,7 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
               };
 
               const ws = this.ws;
-              ws.onclose = () => {
-                // A connection can close late, when the next one already has the ping
-                if (this.ws === ws) this._stopPing();
-                try {
-                  activeController.close();
-                } catch (_err) {
-                  // Controller already closed - ignore error (common in tests)
-                  // Suppress logging as this is expected behavior during cleanup
-                }
-              };
+              ws.onclose = () => this._handleClose(ws, activeController);
             }
           }
 
@@ -506,6 +511,26 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
       // The user stops the answer: the server ends it when the connection closes
       cancel: () => this._close(),
     });
+  }
+
+  private _handleClose(
+    ws: WebSocket,
+    controller: ReadableStreamDefaultController<UIMessageChunkFromAISDKv6>,
+  ): void {
+    try {
+      controller.close();
+    } catch (_err) {
+      // Controller already closed - ignore error (common in tests)
+      // Suppress logging as this is expected behavior during cleanup
+    }
+    // Not when the page has closed it, or has the next one already
+    if (this.ws === ws) this._handleLoss();
+  }
+
+  private _handleLoss(): void {
+    this._clearApprovalTimeout();
+    this._stopPing();
+    this.onConnectionLost?.();
   }
 
   private _handleWebSocketMessage(
@@ -531,7 +556,8 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
   _close(): void {
     this._clearApprovalTimeout(); // Clear any pending approval timeout
     this._stopPing();
-    this.ws?.close();
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
   }
 }

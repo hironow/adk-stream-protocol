@@ -354,12 +354,12 @@ describe("BIDI Blocking Mode: Controller Lifecycle", () => {
 
     it("is dropped with the connection that it came from", async () => {
       // given
-      const { transport, decide, receive } = await open();
+      const { transport, write, receive } = await open();
       receive([...request("a"), ...request("b")]);
 
       // when
       mockWs?.close();
-      const second = await decide();
+      const second = await write();
       await vi.waitFor(() => expect(mockWs?.sentMessages).toHaveLength(1));
       receive([event("text-start", { id: "t" }), "data: [DONE]\n\n"]);
 

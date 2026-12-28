@@ -10,7 +10,12 @@ import {
   buildUseChatOptions,
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
-import { endOfOpenCall, endOfStoppedCall } from "@/lib/core/open-call";
+import {
+  endOfLostCall,
+  endOfOpenCall,
+  endOfStoppedCall,
+  isCallOpen,
+} from "@/lib/core/open-call";
 import { failedOnPage } from "@/lib/core/page-failure";
 import { PICTURE_TYPES, pictureError } from "@/lib/core/picture";
 import { decideToolStart } from "@/lib/core/tool-start";
@@ -192,6 +197,28 @@ export function Chat({
   // The voice ends with its chat: at a change of the mode, and when the history is cleared.
   // An answer that still streams in goes on without the chat.
   useEffect(() => () => transport?.silence(), [transport]);
+
+  useEffect(() => {
+    if (!transport) return;
+    transport.onConnectionLost = () =>
+      setMessages((shown) => withChangedParts(shown, endOfLostCall));
+    return () => {
+      transport.onConnectionLost = undefined;
+    };
+  }, [transport, setMessages]);
+
+  // The browser can take longer to find a location than its call or its connection has: the AI SDK
+  // would revive the call, and send the location with the next message
+  const shownMessages = useRef(messages);
+  useEffect(() => {
+    shownMessages.current = messages;
+  }, [messages]);
+  const addOutputToOpenCall: typeof addToolOutput = async (result) => {
+    const isLost = transport && !transport.isConnected;
+    if (!isLost && isCallOpen(shownMessages.current, result.toolCallId)) {
+      await addToolOutput(result);
+    }
+  };
 
   // ESC stops the answer and its voice. When only the voice is left, the connection stays open:
   // a call can still wait for an approval on it.
@@ -530,7 +557,7 @@ export function Chat({
             key={m.id}
             message={m}
             addToolApprovalResponse={addToolApprovalResponse}
-            addToolOutput={addToolOutput}
+            addToolOutput={addOutputToOpenCall}
           />
         ))}
         {isLoading && (
