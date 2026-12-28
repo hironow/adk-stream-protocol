@@ -1,6 +1,6 @@
 /**
  * Decides what becomes of the tool calls that still wait, when nothing can go on with them: the page
- * takes the conversation to another chat, or the user stops the answer.
+ * takes the conversation to another chat, the user stops the answer, or the connection is lost.
  */
 
 import { isToolPart } from "./tool-name";
@@ -34,11 +34,35 @@ export function endOfStoppedCall(
   return endAfter("The answer was stopped", part);
 }
 
+/** The server closes the BIDI connection, and the session that made the call ends with it. */
+export function endOfLostCall(part: {
+  type: string;
+  state?: string;
+}): CallEnd | null {
+  return endAfter("The connection was closed", part);
+}
+
+/** Whether a call still takes a result. One that has ended keeps its end. */
+export function isCallOpen(
+  messages: {
+    parts?: { type: string; toolCallId?: string; state?: string }[];
+  }[],
+  toolCallId: string,
+): boolean {
+  return messages.some(({ parts }) =>
+    parts?.some((part) => part.toolCallId === toolCallId && isOpen(part)),
+  );
+}
+
+function isOpen(part: { type: string; state?: string }): boolean {
+  return isToolPart(part) && !part.state?.startsWith("output-");
+}
+
 function endAfter(
   event: string,
   part: { type: string; state?: string },
 ): CallEnd | null {
-  if (!isToolPart(part) || part.state?.startsWith("output-")) return null;
+  if (!isOpen(part)) return null;
   return {
     state: "output-error",
     errorText:

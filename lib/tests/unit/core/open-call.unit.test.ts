@@ -1,7 +1,12 @@
 /** What becomes of a tool call when the page takes the conversation to another chat. */
 
 import { describe, expect, it } from "vitest";
-import { endOfOpenCall, endOfStoppedCall } from "@/lib/core/open-call";
+import {
+  endOfLostCall,
+  endOfOpenCall,
+  endOfStoppedCall,
+  isCallOpen,
+} from "@/lib/core/open-call";
 
 describe("endOfOpenCall", () => {
   const ended = (errorText: string) => ({
@@ -43,6 +48,55 @@ describe("endOfOpenCall", () => {
     { type: "file" },
   ])("leaves a part that is no call as it is: $type", (part) => {
     expect(endOfOpenCall(part)).toBeNull();
+  });
+});
+
+describe("endOfLostCall", () => {
+  it.each([
+    ["approval-requested", "you approved this, so it did not run"],
+    ["approval-responded", "a result came. The tool may have run"],
+  ])("ends a call in %s, and names the lost connection", (state, reason) => {
+    const call = { type: "tool-process_payment", state };
+    expect(endOfLostCall(call)).toEqual({
+      state: "output-error",
+      errorText: expect.stringContaining(
+        `The connection was closed before ${reason}`,
+      ),
+      approval: undefined,
+    });
+  });
+
+  it("leaves a call with a result as it is", () => {
+    const result = { type: "tool-get_weather", state: "output-available" };
+    expect(endOfLostCall(result)).toBeNull();
+  });
+});
+
+describe("isCallOpen", () => {
+  const conversation = (state: string) => [
+    { parts: [{ type: "text", state: "done" }] },
+    {
+      parts: [
+        {
+          type: "tool-get_weather",
+          toolCallId: "a",
+          state: "output-available",
+        },
+        { type: "tool-get_location", toolCallId: "b", state },
+      ],
+    },
+  ];
+
+  it("finds a call that waits for its result", () => {
+    expect(isCallOpen(conversation("approval-responded"), "b")).toBe(true);
+  });
+
+  it.each([
+    ["has ended", "output-error", "b"],
+    ["has a result, although another waits", "approval-responded", "a"],
+    ["is not there", "approval-responded", "c"],
+  ])("finds none when the call %s", (_, state, toolCallId) => {
+    expect(isCallOpen(conversation(state), toolCallId)).toBe(false);
   });
 });
 
