@@ -276,11 +276,15 @@ def test_bidi_mode_keeps_each_message_once(
         page.receive_until("[DONE]")
         page.send(user("What is my name?"), assistant("Hanako"), user("Thank you"))
         page.receive_until("[DONE]")
+        # The server forgets the session when the connection closes
+        (session,) = sessions
+        stored = asyncio.run(
+            server.bidi_agent_runner.session_service.get_session(
+                app_name=session.app_name, user_id=session.user_id, session_id=session.id
+            )
+        )
 
     # then
-    (session,) = sessions
-    names = {"app_name": session.app_name, "user_id": session.user_id, "session_id": session.id}
-    stored = asyncio.run(server.bidi_agent_runner.session_service.get_session(**names))
     assert stored
     contents = [event.content for event in stored.events if event.content]
     text = text_of([part for content in contents for part in content.parts or []])
