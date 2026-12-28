@@ -114,12 +114,13 @@ export function Chat({
     },
   });
 
+  const music = audioContext.bgmChannel.state;
   const messages = useMemo(
     () =>
       withChangedParts(receivedMessages, (part) =>
-        failedOnPage(part, pageFailures),
+        failedOnPage(part, pageFailures, music),
       ),
-    [receivedMessages, pageFailures],
+    [receivedMessages, pageFailures, music],
   );
 
   // DEBUG: Log messages array changes to understand sendAutomaticallyWhen behavior
@@ -418,7 +419,7 @@ export function Chat({
         }
         tabIndex={-1}
         aria-label={`Background music track ${audioContext.bgmChannel.currentTrack + 1}`}
-        aria-busy={!audioContext.isReady && !audioContext.error}
+        aria-busy={music === "loading"}
         style={{
           position: "fixed",
           top: "1rem",

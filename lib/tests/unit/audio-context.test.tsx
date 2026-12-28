@@ -193,6 +193,7 @@ describe("AudioProvider", () => {
           "Failed to load AudioWorklet module",
         );
         expect(result.current.isReady).toBe(false);
+        expect(result.current.bgmChannel.state).toBe("failed");
       });
     });
   });
@@ -607,6 +608,45 @@ describe("AudioProvider", () => {
       // then
       expect(gain1.setTargetAtTime.mock.lastCall[0]).toBe(0.3);
       expect(gain2.setTargetAtTime.mock.lastCall[0]).toBe(0);
+    });
+
+    it("starts with the track that was chosen while the music loaded", async () => {
+      // given: a download that ends only when the test says so
+      let finishDownload = (_: unknown) => {};
+      const download = vi.spyOn(global, "fetch").mockReturnValue(
+        new Promise<any>((resolve) => {
+          finishDownload = resolve;
+        }),
+      );
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(download).toHaveBeenCalled();
+      });
+      expect(result.current.bgmChannel.state).toBe("loading");
+
+      // when
+      act(() => result.current.bgmChannel.switchTrack());
+
+      // then
+      expect(result.current.bgmChannel.currentTrack).toBe(1);
+
+      // when
+      finishDownload({ arrayBuffer: async () => new ArrayBuffer(8) });
+      await waitFor(() => {
+        expect(result.current.bgmChannel.state).toBe("ready");
+      });
+
+      // then
+      expect(
+        (
+          global.AudioContext as any
+        ).mock.results[0].value.createGain.mock.results.map(
+          ({ value }: any) => value.gain.value,
+        ),
+      ).toEqual([0, 0.3]);
+      expect(result.current.bgmChannel.currentTrack).toBe(1);
     });
 
     it("plays only the chosen track during and after a voice answer that follows the switch", async () => {

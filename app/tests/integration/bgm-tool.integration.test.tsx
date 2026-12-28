@@ -18,17 +18,15 @@ import type {
   UIMessageFromAISDKv6,
 } from "@/lib/utils";
 
-const audio = {
-  isReady: true,
-  error: null as string | null,
+const bgmChannel = {
+  state: "ready",
+  currentTrack: 0,
   switchTrack: vi.fn(),
 };
 vi.mock("@/lib/audio-context", () => ({
   useAudio: () => ({
     voiceChannel: { reset: vi.fn(), sendChunk: vi.fn(), lastCompletion: null },
-    bgmChannel: { currentTrack: 0, switchTrack: audio.switchTrack },
-    isReady: audio.isReady,
-    error: audio.error,
+    bgmChannel: { ...bgmChannel },
     needsUserActivation: false,
   }),
 }));
@@ -60,8 +58,7 @@ const answer = (output: {
   { type: "finish" },
 ];
 
-const NOT_READY =
-  "The audio of this page is not ready, so the music did not change.";
+const NOT_LOADED = "The music of this page could not load, so no track plays.";
 
 function askForTrack2() {
   fireEvent.change(screen.getByLabelText("Type your chat message"), {
@@ -75,9 +72,8 @@ describe("Music tool in the page", () => {
   const { setDefaultHandler } = useMockWebSocket();
 
   beforeEach(() => {
-    audio.isReady = true;
-    audio.error = null;
-    audio.switchTrack.mockClear();
+    bgmChannel.state = "ready";
+    bgmChannel.switchTrack.mockClear();
   });
 
   /** A backend that goes on only when the page has sent the result of the tool. */
@@ -102,16 +98,12 @@ describe("Music tool in the page", () => {
   }
 
   it.each([
-    { state: "loads", isReady: false, error: null, busy: "true" },
-    { state: "is ready", isReady: true, error: null, busy: "false" },
-    { state: "cannot load", isReady: false, error: "404", busy: "false" },
-  ])("says whether the music still loads: it $state", ({
-    isReady,
-    error,
-    busy,
-  }) => {
+    { state: "loading", busy: "true" },
+    { state: "ready", busy: "false" },
+    { state: "failed", busy: "false" },
+  ])("says whether the music still loads: $state", ({ state, busy }) => {
     // given
-    Object.assign(audio, { isReady, error });
+    bgmChannel.state = state;
 
     // when
     render(<Chat mode="adk-sse" />);
@@ -122,8 +114,18 @@ describe("Music tool in the page", () => {
     ).toHaveAttribute("aria-busy", busy);
   });
 
-  it("changes the music and tells the backend in BIDI mode", async () => {
+  it.each([
+    { state: "ready", message: "BGM changed to track 2" },
+    {
+      state: "loading",
+      message: "Track 2 plays as soon as the music has loaded",
+    },
+  ])("changes the music and tells the backend in BIDI mode ($state)", async ({
+    state,
+    message,
+  }) => {
     // given
+    bgmChannel.state = state;
     const results = startLiveBackend();
     render(<Chat mode="adk-bidi" />);
 
@@ -132,19 +134,16 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(audio.switchTrack).toHaveBeenCalledOnce();
+    expect(bgmChannel.switchTrack).toHaveBeenCalledOnce();
     expect(results).toEqual([
-      {
-        toolCallId: "call-1",
-        result: { track: 2, message: "BGM changed to track 2" },
-      },
+      { toolCallId: "call-1", result: { track: 2, message } },
     ]);
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Completed");
   });
 
-  it("tells the backend of the failure when the audio is not ready", async () => {
+  it("tells the backend of the failure when the music could not load", async () => {
     // given
-    audio.isReady = false;
+    bgmChannel.state = "failed";
     const results = startLiveBackend();
     render(<Chat mode="adk-bidi" />);
 
@@ -153,11 +152,11 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(audio.switchTrack).not.toHaveBeenCalled();
+    expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     expect(results).toEqual([
       {
         toolCallId: "call-1",
-        result: { success: false, error: NOT_READY },
+        result: { success: false, error: NOT_LOADED },
       },
     ]);
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Failed");
@@ -175,8 +174,12 @@ describe("Music tool in the page", () => {
     return requests;
   }
 
-  it("changes the music in SSE mode, where the backend needs no result", async () => {
+  it.each([
+    "ready",
+    "loading",
+  ])("changes the music in SSE mode, where the backend needs no result (%s)", async (state) => {
     // given
+    bgmChannel.state = state;
     const requests = startSseBackend();
     render(<Chat mode="adk-sse" />);
 
@@ -185,14 +188,14 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(audio.switchTrack).toHaveBeenCalledOnce();
+    expect(bgmChannel.switchTrack).toHaveBeenCalledOnce();
     expect(requests).toHaveLength(1);
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Completed");
   });
 
-  it("shows the failure in SSE mode when the audio is not ready, and hands it on", async () => {
+  it("shows the failure in SSE mode when the music could not load, and hands it on", async () => {
     // given
-    audio.isReady = false;
+    bgmChannel.state = "failed";
     startSseBackend();
     const handOn = vi.fn();
     render(<Chat mode="adk-sse" onMessagesChange={handOn} />);
@@ -202,16 +205,34 @@ describe("Music tool in the page", () => {
 
     // then
     expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
-    expect(audio.switchTrack).not.toHaveBeenCalled();
+    expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     expect(screen.getByTestId("tool-state")).toHaveTextContent("Failed");
-    expect(screen.getByText(NOT_READY)).toBeInTheDocument();
+    expect(screen.getByText(NOT_LOADED)).toBeInTheDocument();
     expect(handOn.mock.lastCall?.[0].at(-1).parts).toContainEqual(
       expect.objectContaining({
         toolCallId: "call-1",
         state: "output-error",
-        errorText: NOT_READY,
+        errorText: NOT_LOADED,
       }),
     );
+  });
+
+  it("shows the failure when the music cannot load after the change", async () => {
+    // given
+    bgmChannel.state = "loading";
+    startSseBackend();
+    const { rerender } = render(<Chat mode="adk-sse" />);
+    askForTrack2();
+    expect(await screen.findByText("Here is the music.")).toBeInTheDocument();
+    expect(screen.getByTestId("tool-state")).toHaveTextContent("Completed");
+
+    // when
+    bgmChannel.state = "failed";
+    rerender(<Chat mode="adk-sse" />);
+
+    // then
+    expect(screen.getByTestId("tool-state")).toHaveTextContent("Failed");
+    expect(screen.getByText(NOT_LOADED)).toBeInTheDocument();
   });
 
   it.each([
@@ -242,6 +263,6 @@ describe("Music tool in the page", () => {
     await waitFor(() => {
       expect(screen.getByTestId("tool-name")).toHaveTextContent("change_bgm");
     });
-    expect(audio.switchTrack).not.toHaveBeenCalled();
+    expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
   });
 });

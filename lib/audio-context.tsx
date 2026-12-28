@@ -32,6 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { type BgmState, decideBgmState } from "@/lib/core/bgm-track";
 import { decideBgmVolumes } from "@/lib/core/bgm-volume";
 
 export interface PCMChunk {
@@ -61,7 +62,8 @@ export interface AudioContextValue {
 
   // BGM channel
   bgmChannel: {
-    currentTrack: number; // 0: bgm.wav, 1: bgm2.wav
+    state: BgmState;
+    currentTrack: number; // 0: bgm.wav, 1: bgm2.wav. While the music loads: the one it starts with
     switchTrack: () => void;
   };
 
@@ -384,13 +386,8 @@ export function AudioProvider({ children }: AudioProviderProps) {
   }, []); // Empty deps - uses only ref and setState
 
   // BGM channel methods
+  const bgmState = decideBgmState({ isReady, error });
   const switchTrack = useCallback(() => {
-    const audioContext = audioContextRef.current;
-    if (!audioContext || !bgmGain1Ref.current || !bgmGain2Ref.current) {
-      console.warn("[AudioContext] Cannot switch BGM - audio not ready");
-      return;
-    }
-
     const nextTrack = currentBgmTrack === 0 ? 1 : 0;
     setCurrentBgmTrack(nextTrack);
     currentBgmTrackRef.current = nextTrack;
@@ -408,6 +405,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
         lastCompletion,
       },
       bgmChannel: {
+        state: bgmState,
         currentTrack: currentBgmTrack,
         switchTrack,
       },
@@ -423,6 +421,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
       reset,
       handleAudioComplete,
       lastCompletion,
+      bgmState,
       currentBgmTrack,
       switchTrack,
       isReady,

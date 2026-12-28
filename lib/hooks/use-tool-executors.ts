@@ -10,8 +10,8 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useAudio } from "@/lib/audio-context";
-import { decideBgmTrack } from "@/lib/core/bgm-track";
+import { type AudioContextValue, useAudio } from "@/lib/audio-context";
+import { decideBgmTrack, MUSIC_NOT_LOADED } from "@/lib/core/bgm-track";
 
 // ============================================================================
 // Types
@@ -30,12 +30,7 @@ export function toolOutput(result: ToolExecutorResult): unknown {
     : { success: false, error: result.error };
 }
 
-export interface ToolExecutorDependencies {
-  bgmChannel?: {
-    currentTrack: number;
-    switchTrack: () => void;
-  };
-}
+export type ToolExecutorDependencies = Pick<AudioContextValue, "bgmChannel">;
 
 export type ToolExecutor = (
   input: Record<string, unknown>,
@@ -89,12 +84,8 @@ export async function executeChangeBgm(
 ): Promise<ToolExecutorResult> {
   const { bgmChannel } = deps;
 
-  if (!bgmChannel) {
-    return {
-      success: false,
-      error:
-        "The audio of this page is not ready, so the music did not change.",
-    };
+  if (bgmChannel.state === "failed") {
+    return { success: false, error: MUSIC_NOT_LOADED };
   }
 
   const requestedTrack = input.track as number | undefined;
@@ -112,7 +103,10 @@ export async function executeChangeBgm(
     success: true,
     output: {
       track: requestedTrack,
-      message: `BGM changed to track ${requestedTrack}`,
+      message:
+        bgmChannel.state === "loading"
+          ? `Track ${requestedTrack} plays as soon as the music has loaded`
+          : `BGM changed to track ${requestedTrack}`,
     },
   };
 }
@@ -185,13 +179,11 @@ export function resetToolExecutors(): void {
  * }
  */
 export function useToolExecutors() {
-  const { bgmChannel, isReady } = useAudio();
+  const { bgmChannel } = useAudio();
 
   const deps: ToolExecutorDependencies = useMemo(
-    () => ({
-      bgmChannel: isReady ? bgmChannel : undefined,
-    }),
-    [bgmChannel, isReady],
+    () => ({ bgmChannel }),
+    [bgmChannel],
   );
 
   const execute = useCallback(

@@ -163,6 +163,41 @@ test.describe("Tool Execution UI (Core)", () => {
     });
   }
 
+  for (const mode of ["adk-sse", "adk-bidi"] as const) {
+    test(`should take a change of the music while it loads (${mode})`, async ({
+      page,
+    }) => {
+      // Given: The music arrives only when the test says so
+      let sendMusic = () => {};
+      const musicMayArrive = new Promise<void>((resolve) => {
+        sendMusic = resolve;
+      });
+      await page.route(/\/bgm2?\.wav$/, async (route) => {
+        await musicMayArrive;
+        await route.continue();
+      });
+      await page.reload();
+      await selectBackendMode(page, mode);
+
+      // When
+      await sendTextMessage(page, "Play track 2");
+
+      // Then: The page has taken the change, and still loads
+      const track2 = page.getByRole("button", {
+        name: "Background music track 2",
+      });
+      await expect(track2).toHaveAttribute("aria-busy", "true");
+      await expect(toolStates(page)).toHaveText(["Completed"]);
+
+      // When
+      sendMusic();
+
+      // Then
+      await expect(track2).toHaveAttribute("aria-busy", "false");
+      await expect(toolStates(page)).toHaveText(["Completed"]);
+    });
+  }
+
   test("should show loading state during tool execution", async ({ page }) => {
     // Given: A payment waits for the approval, and the backend will answer only when the test says so
     await selectBackendMode(page, "adk-sse");

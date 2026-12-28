@@ -174,6 +174,7 @@ describe("use-tool-executors", () => {
   describe("executeChangeBgm", () => {
     it("switches track when current track differs from target", async () => {
       const mockBgmChannel = {
+        state: "ready" as const,
         currentTrack: 0,
         switchTrack: vi.fn(),
       };
@@ -195,6 +196,7 @@ describe("use-tool-executors", () => {
 
     it("does not switch track when already on target", async () => {
       const mockBgmChannel = {
+        state: "ready" as const,
         currentTrack: 1, // Already on track 2 (0-indexed = 1)
         switchTrack: vi.fn(),
       };
@@ -215,7 +217,11 @@ describe("use-tool-executors", () => {
       0,
       3,
     ])("refuses track %s, which does not exist", async (track) => {
-      const bgmChannel = { currentTrack: 1, switchTrack: vi.fn() };
+      const bgmChannel = {
+        state: "ready" as const,
+        currentTrack: 1,
+        switchTrack: vi.fn(),
+      };
 
       const result = await executeChangeBgm({ track }, { bgmChannel });
 
@@ -226,15 +232,45 @@ describe("use-tool-executors", () => {
       expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     });
 
-    it("returns error when bgmChannel is not available", async () => {
-      const deps: ToolExecutorDependencies = {
-        bgmChannel: undefined,
+    it.each([
+      { track: 2, switches: 1 },
+      { track: 1, switches: 0 },
+    ])("takes track $track while the music loads, and says when it will play", async ({
+      track,
+      switches,
+    }) => {
+      const bgmChannel = {
+        state: "loading" as const,
+        currentTrack: 0,
+        switchTrack: vi.fn(),
       };
 
-      const result = await executeChangeBgm({ track: 1 }, deps);
+      const result = await executeChangeBgm({ track }, { bgmChannel });
 
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("did not change");
+      expect(result).toEqual({
+        success: true,
+        output: {
+          track,
+          message: `Track ${track} plays as soon as the music has loaded`,
+        },
+      });
+      expect(bgmChannel.switchTrack).toHaveBeenCalledTimes(switches);
+    });
+
+    it("returns an error when the music could not load", async () => {
+      const bgmChannel = {
+        state: "failed" as const,
+        currentTrack: 0,
+        switchTrack: vi.fn(),
+      };
+
+      const result = await executeChangeBgm({ track: 2 }, { bgmChannel });
+
+      expect(result).toEqual({
+        success: false,
+        error: "The music of this page could not load, so no track plays.",
+      });
+      expect(bgmChannel.switchTrack).not.toHaveBeenCalled();
     });
   });
 
