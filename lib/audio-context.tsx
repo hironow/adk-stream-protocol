@@ -114,17 +114,27 @@ export function AudioProvider({ children }: AudioProviderProps) {
   const currentBgmTrackRef = useRef(0); // Track current BGM for visibility handler
   const isPlayingRef = useRef(false); // Track playing state for visibility handler
 
+  /** The volumes that the two tracks should have now. */
+  const bgmVolumes = useCallback(
+    () =>
+      decideBgmVolumes({
+        chosen: currentBgmTrackRef.current,
+        speaking: isPlayingRef.current,
+        hidden: document.hidden,
+      }),
+    [],
+  );
+
   /** Moves both tracks to the volume they should have now. A small time constant is a quick fade. */
-  const fadeBgm = useCallback((timeConstant: number) => {
-    const now = audioContextRef.current?.currentTime ?? 0;
-    const [volume1, volume2] = decideBgmVolumes({
-      chosen: currentBgmTrackRef.current,
-      speaking: isPlayingRef.current,
-      hidden: document.hidden,
-    });
-    bgmGain1Ref.current?.gain.setTargetAtTime(volume1, now, timeConstant);
-    bgmGain2Ref.current?.gain.setTargetAtTime(volume2, now, timeConstant);
-  }, []);
+  const fadeBgm = useCallback(
+    (timeConstant: number) => {
+      const now = audioContextRef.current?.currentTime ?? 0;
+      const [volume1, volume2] = bgmVolumes();
+      bgmGain1Ref.current?.gain.setTargetAtTime(volume1, now, timeConstant);
+      bgmGain2Ref.current?.gain.setTargetAtTime(volume2, now, timeConstant);
+    },
+    [bgmVolumes],
+  );
 
   // Initialize AudioWorklet on mount
   useEffect(() => {
@@ -191,13 +201,16 @@ export function AudioProvider({ children }: AudioProviderProps) {
         bgmBuffer1Ref.current = audioBuffer1;
         bgmBuffer2Ref.current = audioBuffer2;
 
-        // Create BGM Track 1 (initially playing)
+        // Both tracks run all the time, and only their volumes change
+        const [volume1, volume2] = bgmVolumes();
+
+        // Create BGM Track 1
         const bgmSource1 = audioContext.createBufferSource();
         bgmSource1.buffer = audioBuffer1;
         bgmSource1.loop = true;
 
         const bgmGain1 = audioContext.createGain();
-        bgmGain1.gain.value = 0.3; // 30% volume for BGM
+        bgmGain1.gain.value = volume1;
 
         // Connect: BGM1 -> Gain1 -> Destination
         bgmSource1.connect(bgmGain1);
@@ -206,19 +219,19 @@ export function AudioProvider({ children }: AudioProviderProps) {
         // Start BGM Track 1
         bgmSource1.start(0);
 
-        // Create BGM Track 2 (silent, ready for crossfade)
+        // Create BGM Track 2
         const bgmSource2 = audioContext.createBufferSource();
         bgmSource2.buffer = audioBuffer2;
         bgmSource2.loop = true;
 
         const bgmGain2 = audioContext.createGain();
-        bgmGain2.gain.value = 0; // Start silent
+        bgmGain2.gain.value = volume2;
 
         // Connect: BGM2 -> Gain2 -> Destination
         bgmSource2.connect(bgmGain2);
         bgmGain2.connect(audioContext.destination);
 
-        // Start BGM Track 2 (playing but silent)
+        // Start BGM Track 2
         bgmSource2.start(0);
 
         if (mounted) {
@@ -288,7 +301,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
         audioContextRef.current = null;
       }
     };
-  }, [fadeBgm]);
+  }, [bgmVolumes, fadeBgm]);
 
   // Voice channel methods
   const sendChunk = useCallback((chunk: PCMChunk) => {

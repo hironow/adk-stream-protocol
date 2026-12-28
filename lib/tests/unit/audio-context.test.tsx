@@ -580,6 +580,35 @@ describe("AudioProvider", () => {
       expect(mockGain2.gain.setTargetAtTime).toHaveBeenCalled();
     });
 
+    it("starts silent in a hidden tab, and plays when the tab is shown", async () => {
+      // given
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+
+      // when
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.isReady).toBe(true);
+      });
+
+      // then
+      const [gain1, gain2] = (
+        global.AudioContext as any
+      ).mock.results[0].value.createGain.mock.results.map(
+        ({ value }: any) => value.gain,
+      );
+      expect([gain1.value, gain2.value]).toEqual([0, 0]);
+
+      // when
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      // then
+      expect(gain1.setTargetAtTime.mock.lastCall[0]).toBe(0.3);
+      expect(gain2.setTargetAtTime.mock.lastCall[0]).toBe(0);
+    });
+
     it("plays only the chosen track during and after a voice answer that follows the switch", async () => {
       const { result } = renderHook(() => useAudio(), {
         wrapper: ({ children }: { children: ReactNode }) => (
