@@ -116,6 +116,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
   const bgmBuffer2Ref = useRef<AudioBuffer | null>(null);
   const currentBgmTrackRef = useRef(0); // Track current BGM for visibility handler
   const isPlayingRef = useRef(false); // Track playing state for visibility handler
+  const sentChunksRef = useRef(0); // All chunks that the player got or will get
 
   /** The volumes that the two tracks should have now. */
   const bgmVolumes = useCallback(
@@ -175,6 +176,9 @@ export function AudioProvider({ children }: AudioProviderProps) {
             if (mounted) {
               setIsPlaying(false);
               isPlayingRef.current = false;
+              // Otherwise a chunk of the next voice is on its way to the player
+              const { receivedChunks } = event.data;
+              if (receivedChunks === sentChunksRef.current) setChunkCount(0);
               fadeBgm(0.3);
             }
           }
@@ -341,6 +345,8 @@ export function AudioProvider({ children }: AudioProviderProps) {
       // Send to AudioWorklet ring buffer via MessagePort
       audioWorkletNode.port.postMessage(int16Array.buffer, [int16Array.buffer]);
 
+      sentChunksRef.current++;
+
       // Update chunk count (isPlaying is managed by AudioWorklet notifications)
       setChunkCount((prev) => prev + 1);
     } catch (err) {
@@ -363,7 +369,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
     if (audioWorkletNodeRef.current) {
       audioWorkletNodeRef.current.port.postMessage({ command: "reset" });
     }
-    fadeBgm(0.3); // After a reset, the AudioWorklet does not say that the voice is over
+    fadeBgm(0.3);
   }, [fadeBgm]);
 
   const handleAudioComplete = useCallback((metadata: AudioMetadata) => {

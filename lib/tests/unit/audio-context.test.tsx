@@ -548,6 +548,12 @@ describe("AudioProvider", () => {
         .value;
 
       // Start playback
+      result.current.voiceChannel.sendChunk({
+        content: "AQIDBA==",
+        sampleRate: 24000,
+        channels: 1,
+        bitDepth: 16,
+      });
       mockWorkletNode.port.onmessage?.(
         new MessageEvent("message", {
           data: { type: "playback-started" },
@@ -556,18 +562,64 @@ describe("AudioProvider", () => {
 
       await waitFor(() => {
         expect(result.current.voiceChannel.isPlaying).toBe(true);
+        expect(result.current.voiceChannel.chunkCount).toBe(1);
       });
 
       // Finish playback
       mockWorkletNode.port.onmessage?.(
         new MessageEvent("message", {
-          data: { type: "playback-finished" },
+          data: { type: "playback-finished", receivedChunks: 1 },
         }),
       );
 
       await waitFor(() => {
         expect(result.current.voiceChannel.isPlaying).toBe(false);
+        expect(result.current.voiceChannel.chunkCount).toBe(0);
       });
+    });
+
+    it("keeps the next voice when the player says late that the last one is over", async () => {
+      // given
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <AudioProvider>{children}</AudioProvider>
+        ),
+      });
+      await waitFor(() => {
+        expect(result.current.isReady).toBe(true);
+      });
+      const player = (global.AudioWorkletNode as any).mock.results[0].value;
+      const playerSays = (data: object) =>
+        player.port.onmessage(new MessageEvent("message", { data }));
+      const { reset, sendChunk } = result.current.voiceChannel;
+      const chunk = {
+        content: "AQIDBA==",
+        sampleRate: 24000,
+        channels: 1,
+        bitDepth: 16,
+      };
+
+      // when: the last voice ends while the first chunk of the next one is on its way
+      act(() => {
+        sendChunk(chunk);
+        reset();
+        sendChunk(chunk);
+        playerSays({ type: "playback-started" });
+        playerSays({ type: "playback-finished", receivedChunks: 1 });
+      });
+
+      // then
+      expect(result.current.voiceChannel.isPlaying).toBe(false);
+      expect(result.current.voiceChannel.chunkCount).toBe(1);
+
+      // when
+      act(() => {
+        playerSays({ type: "playback-started" });
+        playerSays({ type: "playback-finished", receivedChunks: 2 });
+      });
+
+      // then
+      expect(result.current.voiceChannel.chunkCount).toBe(0);
     });
 
     it("should handle onComplete callback", async () => {
@@ -802,7 +854,7 @@ describe("AudioProvider", () => {
       expect(volumes()).toEqual([0, 0.3]);
 
       voice("playback-started");
-      act(() => result.current.voiceChannel.reset()); // The answer is over
+      act(() => result.current.voiceChannel.reset()); // The user stops the answer
       expect(volumes()).toEqual([0, 0.3]);
     });
   });

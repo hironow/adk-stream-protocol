@@ -24,6 +24,9 @@ class PCMPlayerProcessor extends AudioWorkletProcessor {
     // Track if we've received any audio yet
     this.hasAudio = false;
 
+    // All chunks so far: the page compares them with the chunks it has sent
+    this.receivedChunks = 0;
+
     // Track playback state
     this.isPlaying = false;
     this.silenceFrames = 0;
@@ -38,6 +41,9 @@ class PCMPlayerProcessor extends AudioWorkletProcessor {
       }
 
       if (event.data.command === "reset") {
+        // A "playback-started" can still be on its way to the page: this message follows it
+        if (this.isPlaying) this._sayFinished();
+
         // Reset buffer for new turn
         this.writeIndex = 0;
         this.readIndex = 0;
@@ -53,6 +59,11 @@ class PCMPlayerProcessor extends AudioWorkletProcessor {
     };
   }
 
+  _sayFinished() {
+    const { receivedChunks } = this;
+    this.port.postMessage({ type: "playback-finished", receivedChunks });
+  }
+
   /**
    * Enqueue PCM samples to ring buffer without restarting playback.
    * Converts Int16 samples to Float32 format.
@@ -61,6 +72,8 @@ class PCMPlayerProcessor extends AudioWorkletProcessor {
     if (!this.hasAudio) {
       this.hasAudio = true;
     }
+
+    this.receivedChunks++;
 
     // Reset silence counter when new audio arrives
     this.silenceFrames = 0;
@@ -128,7 +141,7 @@ class PCMPlayerProcessor extends AudioWorkletProcessor {
       // After 1 second of silence, consider playback finished
       if (this.isPlaying && this.silenceFrames >= this.SILENCE_THRESHOLD) {
         this.isPlaying = false;
-        this.port.postMessage({ type: "playback-finished" });
+        this._sayFinished();
         console.log(
           "[AudioWorklet] Playback finished after",
           this.silenceFrames,
