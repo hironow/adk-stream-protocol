@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { navigateToChat, selectBackendMode, sendTextMessage } from "../helpers";
+import {
+  navigateToChat,
+  reloadWithMusicHeldBack,
+  selectBackendMode,
+  sendTextMessage,
+} from "../helpers";
 
 /**
  * Tool Execution UI - Core Tests
@@ -168,15 +173,7 @@ test.describe("Tool Execution UI (Core)", () => {
       page,
     }) => {
       // Given: The music arrives only when the test says so
-      let sendMusic = () => {};
-      const musicMayArrive = new Promise<void>((resolve) => {
-        sendMusic = resolve;
-      });
-      await page.route(/\/bgm2?\.wav$/, async (route) => {
-        await musicMayArrive;
-        await route.continue();
-      });
-      await page.reload();
+      const sendMusic = await reloadWithMusicHeldBack(page);
       await selectBackendMode(page, mode);
 
       // When

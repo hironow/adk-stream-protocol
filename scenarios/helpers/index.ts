@@ -21,6 +21,22 @@ export async function navigateToChat(page: Page) {
 }
 
 /**
+ * Load the page again with the music held back. The returned function lets the music go.
+ */
+export async function reloadWithMusicHeldBack(page: Page) {
+  let sendMusic = () => {};
+  const musicMayArrive = new Promise<void>((resolve) => {
+    sendMusic = resolve;
+  });
+  await page.route(/\/bgm2?\.wav$/, async (route) => {
+    await musicMayArrive;
+    await route.continue();
+  });
+  await page.reload();
+  return sendMusic;
+}
+
+/**
  * Dismiss the "Enable Audio" modal if it appears
  * This modal can block UI interactions in E2E tests
  */
