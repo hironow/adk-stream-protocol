@@ -15,6 +15,7 @@ type Part =
     : never;
 
 const GREETING = "偽モデルの応答です。";
+const COUNT = Array.from({ length: 50 }, (_, i) => `${i + 1} `);
 
 /** Stands in for the Gemini model with the ID `modelId`. */
 export function fakeGemini(modelId: string) {
@@ -22,7 +23,10 @@ export function fakeGemini(modelId: string) {
     provider: "fake",
     modelId,
     doStream: async ({ prompt }) => ({
-      stream: simulateReadableStream({ chunks: answer(prompt) }),
+      stream: simulateReadableStream({
+        chunks: answer(prompt),
+        chunkDelayInMs: wantsItSlowly(prompt) ? 200 : 0,
+      }),
     }),
   });
 }
@@ -32,7 +36,9 @@ function answer(prompt: Prompt): Part[] {
   const asksForTime = /what time|current time|何時|時刻/i.test(text);
   return [
     { type: "stream-start", warnings: [] },
-    ...(asksForTime ? callTool("get_current_time") : say(GREETING + sum(text))),
+    ...(asksForTime
+      ? callTool("get_current_time")
+      : say(...(wantsItSlowly(prompt) ? COUNT : [GREETING + sum(text)]))),
     {
       type: "finish",
       finishReason: {
@@ -45,6 +51,11 @@ function answer(prompt: Prompt): Part[] {
       },
     },
   ];
+}
+
+/** The user asks for an answer that takes its time: then the fake counts. */
+function wantsItSlowly(prompt: Prompt): boolean {
+  return /ゆっくり|slowly/i.test(newUserText(prompt));
 }
 
 /** The text of the last message, or nothing when that message is the result of a tool. */
@@ -65,11 +76,11 @@ function sum(text: string): string {
   return "";
 }
 
-function say(text: string): Part[] {
+function say(...words: string[]): Part[] {
   const id = "0";
   return [
     { type: "text-start", id },
-    { type: "text-delta", id, delta: text },
+    ...words.map((delta) => ({ type: "text-delta" as const, id, delta })),
     { type: "text-end", id },
   ];
 }

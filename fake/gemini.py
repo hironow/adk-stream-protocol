@@ -2,7 +2,8 @@
 
 It finds the tools to call with a few rules on the text of the request, and answers
 in the order of events that the real Gemini uses (see fixtures/frontend/). Asked what it
-remembers ("覚えて"), it repeats what it read from the user.
+remembers ("覚えて"), it repeats what it read from the user. Asked to go slowly ("ゆっくり"), it
+counts, and takes its time.
 """
 
 import asyncio
@@ -19,6 +20,8 @@ from google.genai import types
 
 
 _GREETING = "偽モデルの応答です。"
+_COUNT = [f"{number} " for number in range(1, 51)]
+_PAUSE = 0.2  # seconds before each word of a slow answer
 # Written again, not imported: the package loads this file, so this file cannot load the package
 _NEW_MESSAGE_MARK = "The new message of the user:"
 _PLACES = {"東京": "Tokyo", "サンフランシスコ": "San Francisco", "パリ": "Paris"}
@@ -43,9 +46,13 @@ class FakeGemini(BaseLlm):
         asked = max((i for i, content in enumerate(contents) if _user_text(content)), default=0)
         turn = contents[asked:]
         results = [result for content in turn for result in _results(content)]
-        calls = [] if results else _requested_calls("".join(map(_user_text, turn)))
+        asked_text = "".join(map(_user_text, turn))
+        calls = [] if results else _requested_calls(asked_text)
         parts = [types.Part(function_call=call) for call in calls]
         text = _recall(map(_user_text, contents)) or _answer(results)
+        if _wants_it_slowly(asked_text):
+            text = "".join(_COUNT)
+            await asyncio.sleep(_PAUSE * len(_COUNT))
         yield LlmResponse(
             content=_model_content(*parts or [types.Part(text=text)]),
             finish_reason=types.FinishReason.STOP,
@@ -70,7 +77,7 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._model = model
         self._heard: list[str] = []
         self._is_gemini_live_1_or_newer = model.startswith("gemini-live-")
-        self._responses: asyncio.Queue[LlmResponse] = asyncio.Queue()
+        self._responses: asyncio.Queue[tuple[float, LlmResponse]] = asyncio.Queue()
         self._open_calls: list[types.FunctionCall] = []
         self._results: list[types.FunctionResponse] = []
         self._awaited_results = 0
@@ -106,7 +113,8 @@ class _FakeLiveConnection(BaseLlmConnection):
 
     async def receive(self) -> AsyncGenerator[LlmResponse]:
         while True:
-            response = await self._responses.get()
+            pause, response = await self._responses.get()
+            await asyncio.sleep(pause)
             yield response
             if response.turn_complete:
                 return
@@ -123,29 +131,44 @@ class _FakeLiveConnection(BaseLlmConnection):
         self._send(content=_model_content(types.Part(function_call=call)))
 
     def _speak_answer(self) -> None:
+        if self._heard and _wants_it_slowly(self._heard[-1]):
+            self._speak(*_COUNT, status=types.InteractionStatus.IDLE, pause=_PAUSE)
+            return
         if not self._is_gemini_live_1_or_newer:
             self._speak(_answer(self._results))
             return
         if self._results:
-            self._speak(_GREETING, types.InteractionStatus.IN_PROGRESS)
+            self._speak(_GREETING, status=types.InteractionStatus.IN_PROGRESS)
         answer = _recall(self._heard) or _report(self._results) or _GREETING
-        self._speak(answer, types.InteractionStatus.IDLE)
+        self._speak(answer, status=types.InteractionStatus.IDLE)
 
-    def _speak(self, text: str, status: types.InteractionStatus | None = None) -> None:
+    def _speak(
+        self, *words: str, status: types.InteractionStatus | None = None, pause: float = 0
+    ) -> None:
         silence = types.Blob(data=bytes(4800), mime_type="audio/pcm;rate=24000")
-        self._send(content=_model_content(types.Part(inline_data=silence)))
-        for finished in (False, True):
-            said = types.Transcription(text=text, finished=finished)
-            self._send(output_transcription=said, partial=not finished)
+        for word in words:
+            self._send(pause, content=_model_content(types.Part(inline_data=silence)))
+            said = types.Transcription(text=word, finished=False)
+            self._send(output_transcription=said, partial=True)
+        said = types.Transcription(text="".join(words), finished=True)
+        self._send(output_transcription=said, partial=False)
         self._send(usage_metadata=_no_usage())
         self._send(turn_complete=True, interaction_status=status)
 
-    def _send(self, **response: Any) -> None:
-        self._responses.put_nowait(LlmResponse(model_version=self._model, **response))
+    def _send(self, pause: float = 0, **response: Any) -> None:
+        self._responses.put_nowait((pause, LlmResponse(model_version=self._model, **response)))
+
+
+def _new_message(prompt: str) -> str:
+    return prompt.partition(f"\n{_NEW_MESSAGE_MARK}\n")[2] or prompt
+
+
+def _wants_it_slowly(prompt: str) -> bool:
+    return re.search(r"ゆっくり|slowly", _new_message(prompt), re.IGNORECASE) is not None
 
 
 def _requested_calls(prompt: str) -> list[types.FunctionCall]:
-    text = prompt.partition(f"\n{_NEW_MESSAGE_MARK}\n")[2] or prompt
+    text = _new_message(prompt)
     calls: list[tuple[str, dict[str, Any]]] = []
     if re.search(r"天気|weather", text, re.IGNORECASE):
         places = [en for ja, en in _PLACES.items() if ja in text or en in text]

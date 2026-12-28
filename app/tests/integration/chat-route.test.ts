@@ -170,6 +170,24 @@ describe("/api/chat", () => {
     expect(stream).toContain('"delta":"偽モデルの応答です。"');
   });
 
+  it("says one word after the other when the user asks the fake model for it", async () => {
+    // given
+    vi.stubEnv("ADK_MODEL_PROVIDER", "fake");
+
+    // when
+    const response = await post([{ type: "text", text: "ゆっくり数えて" }]);
+    const reader = response.body!.pipeThrough(new TextDecoderStream());
+    let stream = "";
+    for await (const text of reader) {
+      stream += text;
+      if (stream.includes('"delta"')) break;
+    }
+
+    // then
+    expect(stream).toContain('"delta":"1 "');
+    expect(stream).not.toContain('"delta":"2 "');
+  });
+
   it("runs the tool that the fake model calls", async () => {
     // given
     vi.stubEnv("ADK_MODEL_PROVIDER", "fake");

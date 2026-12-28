@@ -133,6 +133,35 @@ async def test_live_model_tells_what_it_heard_when_the_user_asks_for_it() -> Non
     assert said[-1].text == f"合言葉は林檎です / {RECALL}"
 
 
+SLOWLY = "ゆっくり数えて"
+
+
+async def test_answer_takes_its_time_when_the_user_asks_for_it() -> None:
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(answer(user(SLOWLY)), 0.5)
+
+
+async def test_live_model_speaks_word_by_word_when_the_user_asks_for_it() -> None:
+    async with FakeGemini(model="gemini-live-1").connect(LlmRequest()) as connection:
+        # when
+        await connection.send_content(user(SLOWLY))
+        turn = connection.receive()
+        said = [(await anext(turn)).output_transcription for _ in range(2)]
+
+        # then
+        assert [words.text for words in said if words] == ["1 "]
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(receive_turn(connection), 0.5)
+
+
+async def test_next_answer_comes_at_once() -> None:
+    told = f"{SLOWLY}\nThe new message of the user:\nこんにちは"
+
+    (part,) = (await asyncio.wait_for(answer(user(told)), 0.5)).parts or []
+
+    assert part.text == "偽モデルの応答です。"
+
+
 @pytest.mark.parametrize("repeated", ["a", "一", "ア", "1", "mcp_"])
 async def test_long_text_does_not_hold_up_the_other_requests(repeated: str) -> None:
     text = repeated * 20_000
