@@ -7,6 +7,7 @@ gemini uses direct Gemini API and doesn't require this backend.
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import uuid
@@ -661,14 +662,17 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
                 # Single run_live() call handles ALL turns
                 # Turn 1: Initial message via live_request_queue
                 # Turn 2+: Continuation via send_content() on same queue
-                live_events = bidi_agent_runner.run_live(
-                    user_id=user_id,
-                    session_id=session.id,
-                    live_request_queue=live_request_queue,
-                    run_config=run_config,
-                    session=session,
-                )
-                await bidi_event_sender.send_events(live_events)
+                # The run also ends when the sender stops before the last event
+                async with contextlib.aclosing(
+                    bidi_agent_runner.run_live(
+                        user_id=user_id,
+                        session_id=session.id,
+                        live_request_queue=live_request_queue,
+                        run_config=run_config,
+                        session=session,
+                    )
+                ) as live_events:
+                    await bidi_event_sender.send_events(live_events)
                 logger.info("[BIDI] run_live() generator completed")
                 return  # Success, exit retry loop
 
@@ -723,10 +727,11 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
             else:
                 logger.warning(f"[BIDI] No receiver available for event: {event_type}")
 
+    # Run both tasks concurrently (following official bidi-demo pattern)
+    logger.info("[BIDI] Starting asyncio.gather() for upstream/downstream tasks")
+    tasks = [asyncio.create_task(upstream_task()), asyncio.create_task(downstream_task())]
     try:
-        # Run both tasks concurrently (following official bidi-demo pattern)
-        logger.info("[BIDI] Starting asyncio.gather() for upstream/downstream tasks")
-        await asyncio.gather(upstream_task(), downstream_task())
+        await asyncio.gather(*tasks)
 
     except WebSocketDisconnect:
         logger.warning("[BIDI] WebSocket disconnected")
@@ -734,6 +739,10 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         logger.error(f"[live_chat] Exception: {error_for_log(e)}")
     finally:
         live_request_queue.close()
+        # The page is gone: the model and its tools stop, too
+        for task in tasks:
+            task.cancel()
+        await asyncio.wait(tasks)
 
 
 if __name__ == "__main__":
