@@ -229,7 +229,6 @@ def test_log_tells_where_a_model_failed_but_not_what_it_read(
             ],
         },
         {"type": "tool_result", "result": "現在地"},
-        {"type": "interrupt", "reason": "現在地"},
         {
             "type": "message",
             "messages": [

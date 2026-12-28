@@ -128,39 +128,6 @@ async def test_level2_confirmation_flow_with_real_delegate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_level3_interrupt_event_with_real_queue() -> None:
-    """
-    Level 3: Test interrupt event handling behavior.
-
-    Per ADK documentation: Interrupt is a conversation state change, not connection termination.
-    LiveRequestQueue should remain open after interrupt.
-    """
-    # given
-    mock_session = create_mock_session()
-
-    # Real FrontendToolDelegate
-    frontend_delegate = FrontendToolDelegate()
-
-    # Mock LiveRequestQueue with close method
-    mock_queue = Mock()
-    mock_queue.close = Mock()
-
-    handler = BidiEventReceiver(
-        session=mock_session,
-        frontend_delegate=frontend_delegate,
-        live_request_queue=mock_queue,
-    )
-
-    event = {"type": "interrupt", "reason": "user_abort"}
-
-    # when
-    await handler._handle_interrupt_event(event)
-
-    # then - queue should NOT be closed (interrupt is state change only)
-    mock_queue.close.assert_not_called()
-
-
-@pytest.mark.asyncio
 async def test_level3_audio_chunk_with_real_blob_creation() -> None:
     """
     Level 3: Use real Blob creation from ADK.

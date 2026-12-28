@@ -61,8 +61,6 @@ adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == 
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_chunk"	nesting	routing: maps the event type of the WebSocket protocol to its handler
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_control"	branch	routing: maps the event type of the WebSocket protocol to its handler
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "audio_control"	nesting	routing: maps the event type of the WebSocket protocol to its handler
-adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "interrupt"	branch	routing: maps the event type of the WebSocket protocol to its handler
-adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "interrupt"	nesting	routing: maps the event type of the WebSocket protocol to its handler
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "message"	branch	routing: maps the event type of the WebSocket protocol to its handler
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "ping"	branch	routing: the WebSocket layer answers pings, so this keeps them out of the unknown-event warning
 adk_stream_protocol/transport/bidi_event_receiver.py	handle_event	event_type == "ping"	nesting	routing: the WebSocket layer answers pings, so this keeps them out of the unknown-event warning

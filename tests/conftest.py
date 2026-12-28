@@ -150,16 +150,6 @@ def message_event() -> dict[str, object]:
 
 
 @pytest.fixture
-def interrupt_event() -> dict[str, str]:
-    """Interrupt event for user abort."""
-    return {
-        "type": "interrupt",
-        "version": "1.0",
-        "reason": "user_abort",
-    }
-
-
-@pytest.fixture
 def audio_control_start_event() -> dict[str, str]:
     """Audio control event for start recording."""
     return {

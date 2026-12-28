@@ -169,51 +169,6 @@ async def test_handle_message_event_handles_function_response(mock_process) -> N
 
 
 # ============================================================
-# Interrupt Event Tests
-# ============================================================
-
-
-@pytest.mark.asyncio
-async def test_handle_interrupt_event_closes_queue() -> None:
-    """handle_interrupt_event() should log interrupt without closing queue (state change only)."""
-    # given
-    mock_queue = Mock()
-    handler = BidiEventReceiver(
-        session=create_mock_session(),
-        frontend_delegate=Mock(),
-        live_request_queue=mock_queue,
-    )
-
-    event = {"type": "interrupt", "reason": "user_abort"}
-
-    # when - Should not raise error
-    await handler._handle_interrupt_event(event)
-
-    # then - Queue should NOT be closed (interrupt is state change only)
-    mock_queue.close.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_handle_interrupt_event_with_default_reason() -> None:
-    """handle_interrupt_event() should handle missing reason field (defaults to 'user_abort')."""
-    # given
-    mock_queue = Mock()
-    handler = BidiEventReceiver(
-        session=create_mock_session(),
-        frontend_delegate=Mock(),
-        live_request_queue=mock_queue,
-    )
-
-    event = {"type": "interrupt"}  # No reason
-
-    # when - Should not raise error
-    await handler._handle_interrupt_event(event)
-
-    # then - Queue should NOT be closed (interrupt is state change only)
-    mock_queue.close.assert_not_called()
-
-
-# ============================================================
 # Audio Control Event Tests
 # ============================================================
 
@@ -380,36 +335,6 @@ async def test_handle_tool_result_event_missing_result() -> None:
 # ============================================================
 # Integration Tests (Event Sequences)
 # ============================================================
-
-
-@pytest.mark.asyncio
-@patch("adk_stream_protocol.transport.bidi_event_receiver.process_chat_message_for_bidi")
-async def test_event_sequence_message_then_interrupt(mock_process) -> None:
-    """Should handle message event followed by interrupt event (interrupt is state change only)."""
-    # given
-    mock_queue = Mock()
-    handler = BidiEventReceiver(
-        session=create_mock_session(),
-        frontend_delegate=Mock(),
-        live_request_queue=mock_queue,
-    )
-
-    # Mock regular text
-    mock_process.return_value = ([], types.Content(parts=[types.Part(text="Hello")]))
-
-    # when - Process message event
-    message_event = {"type": "message", "data": {}}
-    await handler.handle_event(message_event)
-
-    # then - Should send content
-    mock_queue.send_content.assert_called_once()
-
-    # when - Process interrupt event
-    interrupt_event = {"type": "interrupt"}
-    await handler.handle_event(interrupt_event)
-
-    # then - Queue should NOT be closed (interrupt is state change only, not connection termination)
-    mock_queue.close.assert_not_called()
 
 
 @pytest.mark.asyncio

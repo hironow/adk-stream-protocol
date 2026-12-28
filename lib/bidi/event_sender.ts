@@ -64,15 +64,6 @@ export type AudioChunkEvent = {
   bitDepth?: number;
 };
 
-export type InterruptEvent = {
-  // Metadata
-  type: "interrupt";
-  version: "1.0";
-  timestamp?: number; // Optional client timestamp (milliseconds since epoch)
-  // Payload
-  reason?: string;
-};
-
 export type PingEvent = {
   type: "ping";
   version: "1.0";
@@ -84,7 +75,6 @@ export type BidiEvent =
   | ToolResultEvent
   | AudioControlEvent
   | AudioChunkEvent
-  | InterruptEvent
   | PingEvent;
 
 /**
@@ -267,26 +257,6 @@ export class EventSender {
       channels: chunk.channels,
       bitDepth: chunk.bitDepth,
     };
-
-    this.sendEvent(event);
-  }
-
-  /**
-   * Send interrupt signal (user cancellation)
-   *
-   * @param reason - Optional reason for interruption
-   */
-  public interrupt(reason?: string): void {
-    const event: InterruptEvent = {
-      type: "interrupt",
-      version: "1.0",
-      timestamp: Date.now(),
-      reason,
-    };
-
-    console.log(
-      `[Event Sender] Sending interrupt (reason: ${reason || "user_abort"})`,
-    );
 
     this.sendEvent(event);
   }

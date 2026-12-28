@@ -319,36 +319,6 @@ describe("BIDI EventSender", () => {
     });
   });
 
-  describe("Interrupt Events", () => {
-    it("should send interrupt event without reason", () => {
-      // when
-      sender.interrupt();
-
-      // then
-      expect(sentMessages).toHaveLength(1);
-      const event = JSON.parse(sentMessages[0]);
-      expect(event).toMatchObject({
-        type: "interrupt",
-        version: "1.0",
-      });
-      expect(event.reason).toBeUndefined();
-      expect(event.timestamp).toBeGreaterThan(0);
-    });
-
-    it("should send interrupt event with reason", () => {
-      // when
-      sender.interrupt("user_abort");
-
-      // then
-      const event = JSON.parse(sentMessages[0]);
-      expect(event).toMatchObject({
-        type: "interrupt",
-        version: "1.0",
-        reason: "user_abort",
-      });
-    });
-  });
-
   describe("Ping Events", () => {
     it("should send ping event with timestamp", () => {
       // given
@@ -402,7 +372,6 @@ describe("BIDI EventSender", () => {
       });
       sender.startAudio();
       sender.stopAudio();
-      sender.interrupt();
       sender.ping(Date.now());
 
       // then - No events sent
@@ -472,7 +441,6 @@ describe("BIDI EventSender", () => {
         channels: 1,
         bitDepth: 16,
       });
-      sender.interrupt();
       sender.ping(Date.now());
 
       // then - All events have version 1.0

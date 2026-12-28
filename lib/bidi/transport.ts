@@ -42,7 +42,7 @@ import { EventSender } from "./event_sender";
  * Structured event protocol for bidirectional communication.
  *
  * All client events follow this format:
- *   - type: Event identifier (message, interrupt, audio_control, etc.)
+ *   - type: Event identifier (message, audio_control, etc.)
  *   - version: Protocol version for backward compatibility
  *   - timestamp: Optional client timestamp (milliseconds since epoch)
  *   - data: Event-specific payload
@@ -178,18 +178,6 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
   // NOTE: Event sending methods have been refactored to lib/bidi/event_sender.ts
   // All sending is now delegated to eventSender instance
   //
-
-  /**
-   * PUBLIC API: Interrupt ongoing AI response
-   * Use cases:
-   *   - ESC key pressed during response
-   *   - User clicks cancel button
-   *   - Timeout or error conditions
-   */
-  public interrupt(reason?: "user_abort" | "timeout" | "error"): void {
-    this.silence();
-    this.eventSender.interrupt(reason);
-  }
 
   /**
    * PUBLIC API: End the voice of the answer, also of what still comes

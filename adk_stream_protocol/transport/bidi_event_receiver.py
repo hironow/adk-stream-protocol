@@ -5,7 +5,7 @@ This module receives and processes WebSocket events from the frontend,
 converting them to ADK format for the Live API.
 
 Responsibilities:
-- Receive incoming WebSocket events (message, interrupt, audio_control, audio_chunk, tool_result)
+- Receive incoming WebSocket events (message, audio_control, audio_chunk, tool_result)
 - Convert message format (AI SDK v6 → ADK)
 - Tell the model the conversation that the page showed before this connection
 - Coordinate tool confirmation flow with FrontendToolDelegate
@@ -99,8 +99,6 @@ class BidiEventReceiver:
         # Route to specific handler
         if event_type == "message":
             await self._handle_message_event(event)
-        elif event_type == "interrupt":
-            await self._handle_interrupt_event(event)
         elif event_type == "audio_control":
             await self._handle_audio_control_event(event)
         elif event_type == "audio_chunk":
@@ -301,21 +299,6 @@ class BidiEventReceiver:
             "[BIDI-APPROVAL] BIDI Blocking Mode: ✓ Approval decision submitted to ApprovalQueue"
         )
         logger.info("[BIDI-APPROVAL] BIDI Blocking Mode: Tool will resume and return final result")
-
-    async def _handle_interrupt_event(self, event: dict[str, Any]) -> None:
-        """
-        Handle 'interrupt' event: user interruption during streaming.
-
-        Per ADK documentation: Interrupt is a conversation state change, not connection termination.
-        - Frontend should stop rendering current partial response
-        - LiveRequestQueue remains open for continued interaction
-        - Queue.close() should only be called in finally block (session end)
-
-        Reference: https://google.github.io/adk-docs/streaming/dev-guide/part3/
-        """
-        reason = event.get("reason", "user_abort")
-        logger.info(f"[BIDI] User interrupted (reason: {content_for_log(reason)})")
-        logger.info("[BIDI] Note: LiveRequestQueue remains open, interrupt is a state change only")
 
     async def _handle_audio_control_event(self, event: dict[str, Any]) -> None:
         """

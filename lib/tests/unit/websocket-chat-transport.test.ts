@@ -896,79 +896,6 @@ describe("WebSocketChatTransport", () => {
     });
   });
 
-  describe("interrupt()", () => {
-    it("should send interrupt event with user_abort reason", async () => {
-      // Given: Transport with established connection
-      const { transport, ws } = await initializeTransport({
-        url: "ws://localhost:8000/live",
-      });
-
-      ws.sentMessages = [];
-
-      // When: User interrupts
-      transport.interrupt("user_abort");
-
-      // Then: Should send interrupt event
-      const interruptEvents = ws.sentMessages.filter((msg) => {
-        const parsed = JSON.parse(msg);
-        return parsed.type === "interrupt";
-      });
-
-      expect(interruptEvents.length).toBe(1);
-      const event = JSON.parse(interruptEvents[0]);
-      expect(event).toMatchObject({
-        type: "interrupt",
-        version: "1.0",
-        reason: "user_abort",
-      });
-    });
-
-    it("should send interrupt event with timeout reason", async () => {
-      // Given: Transport connected
-      const { transport, ws } = await initializeTransport({
-        url: "ws://localhost:8000/live",
-      });
-
-      ws.sentMessages = [];
-
-      // When: Timeout occurs
-      transport.interrupt("timeout");
-
-      // Then: Should send interrupt event with timeout reason
-      const interruptEvents = ws.sentMessages.filter((msg) => {
-        const parsed = JSON.parse(msg);
-        return parsed.type === "interrupt";
-      });
-
-      expect(interruptEvents.length).toBe(1);
-      const event = JSON.parse(interruptEvents[0]);
-      expect(event.reason).toBe("timeout");
-    });
-
-    it("should send interrupt event without reason", async () => {
-      // Given: Transport connected
-      const { transport, ws } = await initializeTransport({
-        url: "ws://localhost:8000/live",
-      });
-
-      ws.sentMessages = [];
-
-      // When: Interrupting without specific reason
-      transport.interrupt();
-
-      // Then: Should send interrupt event without reason field
-      const interruptEvents = ws.sentMessages.filter((msg) => {
-        const parsed = JSON.parse(msg);
-        return parsed.type === "interrupt";
-      });
-
-      expect(interruptEvents.length).toBe(1);
-      const event = JSON.parse(interruptEvents[0]);
-      expect(event.type).toBe("interrupt");
-      expect(event.reason).toBeUndefined();
-    });
-  });
-
   describe("Voice of an answer", () => {
     const DONE = { type: "sse", data: "data: [DONE]\n\n" };
     const CHUNK = { type: "data-pcm", data: { content: btoa("sound!") } };
@@ -1043,13 +970,13 @@ describe("WebSocketChatTransport", () => {
       expect(voice.sendChunk).toHaveBeenCalledTimes(2);
     });
 
-    it("ends at an interrupt, and the rest of the answer is recorded but silent", async () => {
+    it("ends when the user silences it, and the rest of the answer is recorded but silent", async () => {
       // given
       const { transport, ws, voice } = await startAnswer();
       ws.simulateMessage(CHUNK);
 
       // when
-      transport.interrupt("user_abort");
+      transport.silence();
       ws.simulateMessage(CHUNK);
 
       // then
@@ -1058,12 +985,12 @@ describe("WebSocketChatTransport", () => {
       expect((transport as any).eventReceiver.getPcmBuffer()).toHaveLength(2);
     });
 
-    it("stays silent after an interrupt until the user sends the next message", async () => {
+    it("stays silent until the user sends the next message", async () => {
       // given
       const { transport, ws, voice, send } = await startAnswer();
-      transport.interrupt("user_abort");
+      transport.silence();
 
-      // when: the interrupted answer goes on after an approval
+      // when: the answer goes on after an approval
       askForApproval(ws);
       await send("assistant");
       ws.simulateMessage(CHUNK);

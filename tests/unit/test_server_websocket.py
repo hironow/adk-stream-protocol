@@ -4,7 +4,6 @@ Unit tests for WebSocket event handling in BIDI mode.
 Tests the structured event format introduced in P2-T2 for handling:
 - ping/pong events (latency monitoring)
 - message events (chat messages)
-- interrupt events (user abort)
 - audio_control events (start/stop recording)
 - audio_chunk events (PCM audio streaming)
 - tool_result events (tool execution results)
@@ -15,7 +14,6 @@ Based on TypeScript implementation in lib/websocket-chat-transport.ts
 import base64
 import json
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 
@@ -88,28 +86,6 @@ async def test_message_event_extracts_messages(
     # Verify messages were extracted
     assert len(messages) == 1
     assert messages[0]["role"] == "user"
-
-
-@pytest.mark.asyncio
-async def test_interrupt_event_closes_request_queue(
-    interrupt_event: dict[str, str],
-) -> None:
-    """Interrupt event should close LiveRequestQueue."""
-    # Mock LiveRequestQueue
-    mock_queue = Mock()
-    mock_queue.close = Mock()
-
-    # Simulate interrupt handling logic
-    event = interrupt_event
-    event_type = event.get("type")
-    reason = event.get("reason", "user_abort")
-
-    if event_type == "interrupt":
-        mock_queue.close()
-
-    # Verify queue was closed
-    mock_queue.close.assert_called_once()
-    assert reason == "user_abort"
 
 
 @pytest.mark.asyncio
@@ -307,18 +283,6 @@ async def test_event_with_missing_data_field() -> None:
 
     message_data: dict[str, Any] = event.get("data", {})
     assert message_data == {}
-
-
-@pytest.mark.asyncio
-async def test_interrupt_event_default_reason() -> None:
-    """Interrupt event without reason should default to user_abort."""
-    event = {
-        "type": "interrupt",
-        "version": "1.0",
-    }
-
-    reason = event.get("reason", "user_abort")
-    assert reason == "user_abort"
 
 
 @pytest.mark.asyncio
