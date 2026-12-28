@@ -120,10 +120,15 @@ describe.each([
   });
 
   async function startAnswer() {
-    render(<Chat mode={mode} />);
+    const onStreamingChange = vi.fn();
+    render(<Chat mode={mode} onStreamingChange={onStreamingChange} />);
     sendMessage("Weather?");
     await waitFor(() =>
       expect(callStates()).toEqual(["Completed", "Executing..."]),
+    );
+    // The page draws the calls a moment before it listens for ESC
+    await waitFor(() =>
+      expect(onStreamingChange).toHaveBeenLastCalledWith(true),
     );
     voice.reset.mockClear();
   }
