@@ -266,4 +266,27 @@ describe("ChunkLoggingTransport Stream Lifecycle Tests", () => {
     // and: Stream closed cleanly
     await expect(reader.closed).resolves.toBeUndefined();
   });
+
+  it("passes a cancel on to the delegate", async () => {
+    // given
+    const cancel = vi.fn();
+    const answer = new ReadableStream<UIMessageChunkFromAISDKv6>({ cancel });
+    (mockDelegate.sendMessages as ReturnType<typeof vi.fn>).mockResolvedValue(
+      answer,
+    );
+    const transport = new ChunkLoggingTransport(mockDelegate, "adk-bidi");
+    const stream = await transport.sendMessages({
+      trigger: "submit-message",
+      chatId: "test-chat",
+      messageId: undefined,
+      messages: [],
+      abortSignal: undefined,
+    });
+
+    // when
+    await stream.cancel("stopped");
+
+    // then
+    expect(cancel).toHaveBeenCalledExactlyOnceWith("stopped");
+  });
 });

@@ -108,6 +108,7 @@ export async function POST(req: Request) {
     tools: {
       get_current_time: getCurrentTimeTool,
     },
+    abortSignal: req.signal, // The page stops the answer, or goes away
     onError: ({ error }) => logError(error),
     instructions:
       "You are a helpful AI assistant. you can use the get_current_time tool to provide the current time in various timezones.",

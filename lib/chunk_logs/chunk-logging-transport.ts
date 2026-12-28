@@ -47,12 +47,12 @@ export class ChunkLoggingTransport implements ChatTransportFromAISDKv6 {
     } & ChatRequestOptionsFromAISDKv6,
   ): Promise<ReadableStream<UIMessageChunkFromAISDKv6>> {
     const delegateStream = await this.delegate.sendMessages(options);
+    const reader = delegateStream.getReader();
     const mode = this.mode; // Capture mode for closure
 
     // Wrap the stream to log chunks
     return new ReadableStream<UIMessageChunkFromAISDKv6>({
       async start(controller) {
-        const reader = delegateStream.getReader();
         try {
           while (true) {
             const { done, value } = await reader.read();
@@ -92,6 +92,8 @@ export class ChunkLoggingTransport implements ChatTransportFromAISDKv6 {
           reader.releaseLock();
         }
       },
+      // The user stops the answer
+      cancel: (reason) => reader.cancel(reason),
     });
   }
 

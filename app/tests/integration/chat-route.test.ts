@@ -69,10 +69,11 @@ function recordConsole(): () => string {
   return () => inspect(lines, { depth: null, maxStringLength: null });
 }
 
-function post(parts: object[]): Promise<Response> {
+function post(parts: object[], signal?: AbortSignal): Promise<Response> {
   return POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
+      signal,
       body: JSON.stringify({ messages: [{ id: "1", role: "user", parts }] }),
     }),
   );
@@ -98,6 +99,7 @@ describe("/api/chat", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    server.resetHandlers();
   });
 
   afterAll(() => {
@@ -115,6 +117,41 @@ describe("/api/chat", () => {
     expect(geminiRequests[0].systemInstruction.parts[0].text).toContain(
       "get_current_time",
     );
+  });
+
+  it("ends the request to Gemini when the page stops the answer", async () => {
+    // given: Gemini has begun, and goes on
+    const page = new AbortController();
+    let toGemini: AbortSignal | undefined;
+    server.use(
+      http.post("https://generativelanguage.googleapis.com/*", (request) => {
+        toGemini = request.request.signal;
+        const begun = {
+          candidates: [
+            { content: { role: "model", parts: [{ text: "One" }] } },
+          ],
+        };
+        const answer = new ReadableStream({
+          start: (controller) =>
+            controller.enqueue(`data: ${JSON.stringify(begun)}\n\n`),
+        }).pipeThrough(new TextEncoderStream());
+        return new HttpResponse(answer, {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }),
+    );
+    const response = await post([{ type: "text", text: "Hi" }], page.signal);
+    const answer = response
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    while (!(await answer.read()).value?.includes("One"));
+    expect(toGemini?.aborted).toBe(false);
+
+    // when
+    page.abort();
+
+    // then
+    await vi.waitFor(() => expect(toGemini?.aborted).toBe(true));
   });
 
   it.each([

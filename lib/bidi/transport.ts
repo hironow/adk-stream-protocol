@@ -406,8 +406,10 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
                 }
               };
 
-              this.ws.onclose = () => {
-                this._stopPing(); // Stop ping on close
+              const ws = this.ws;
+              ws.onclose = () => {
+                // A connection can close late, when the next one already has the ping
+                if (this.ws === ws) this._stopPing();
                 try {
                   controller.close();
                 } catch (_err) {
@@ -485,8 +487,10 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
                 }
               };
 
-              this.ws.onclose = () => {
-                this._stopPing(); // Stop ping on close
+              const ws = this.ws;
+              ws.onclose = () => {
+                // A connection can close late, when the next one already has the ping
+                if (this.ws === ws) this._stopPing();
                 try {
                   activeController.close();
                 } catch (_err) {
@@ -511,10 +515,8 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
         }
       },
 
-      cancel: () => {
-        this.ws?.close();
-        this.ws = null;
-      },
+      // The user stops the answer: the server ends it when the connection closes
+      cancel: () => this._close(),
     });
   }
 
