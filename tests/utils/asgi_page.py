@@ -19,6 +19,7 @@ class Page:
         self._left = asyncio.Event()
         self._is_lost = False
         self._received = ""
+        self.close_code: int | None = None
         self._news = asyncio.Condition()
 
     async def receive(self) -> dict[str, Any]:
@@ -34,6 +35,9 @@ class Page:
             if self._farewell == "http.disconnect":
                 return
             raise OSError("The page is gone")
+        if message["type"] == "websocket.close":
+            self.close_code = message["code"]
+            self.leave()
         async with self._news:
             self._received += message.get("text") or message.get("body", b"").decode()
             self._news.notify_all()
@@ -67,12 +71,22 @@ async def request(page: Page, **scope: Any) -> AsyncIterator[None]:
         await answer
 
 
+async def wait_until_only(tasks: set[asyncio.Task[Any]]) -> None:
+    """Fails when the server still works on something else after a second."""
+    async with asyncio.timeout(1):
+        while asyncio.all_tasks() != tasks:
+            await asyncio.sleep(0)
+
+
 def live(page: Page) -> contextlib.AbstractAsyncContextManager[None]:
     return request(page, type="websocket", scheme="ws", path="/live")
 
 
 def live_page(message: Message) -> Page:
-    text = json.dumps({"type": "message", "messages": [message]})
+    return live_page_that_sends(json.dumps({"type": "message", "messages": [message]}))
+
+
+def live_page_that_sends(text: str) -> Page:
     connect = {"type": "websocket.connect"}
     sent = {"type": "websocket.receive", "text": text}
     return Page(connect, sent, farewell="websocket.disconnect")

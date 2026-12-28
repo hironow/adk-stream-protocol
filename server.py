@@ -45,6 +45,7 @@ from fastapi import (  # noqa: E402
 )
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
+from fastapi.websockets import WebSocketState  # noqa: E402
 from google.adk.agents import LiveRequestQueue  # noqa: E402
 from google.adk.agents.run_config import RunConfig, StreamingMode  # noqa: E402
 from google.genai import types  # noqa: E402
@@ -691,11 +692,14 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
             else:
                 logger.warning(f"[BIDI] No receiver available for event: {event_type}")
 
-    # Run both tasks concurrently (following official bidi-demo pattern)
-    logger.info("[BIDI] Starting asyncio.gather() for upstream/downstream tasks")
+    # Run both tasks concurrently, until the page or the model is gone
     tasks = [asyncio.create_task(upstream_task()), asyncio.create_task(downstream_task())]
     try:
-        await asyncio.gather(*tasks)
+        ended, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        await asyncio.gather(*ended)
+        # The model's session is over: the page opens a new connection for the next question
+        if websocket.application_state is WebSocketState.CONNECTED:
+            await websocket.close()
 
     except WebSocketDisconnect:
         logger.warning("[BIDI] WebSocket disconnected")
@@ -703,7 +707,7 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         logger.error(f"[live_chat] Exception: {error_for_log(e)}")
     finally:
         live_request_queue.close()
-        # The page is gone: the model and its tools stop, too
+        # The other side stops, too, and so do the tools of the model
         for task in tasks:
             task.cancel()
         await asyncio.wait(tasks)

@@ -12,7 +12,7 @@ import server
 from adk_stream_protocol.adk import _session_store
 from adk_stream_protocol.ags._internal import _REGISTRY
 from fake.gemini import FakeGemini
-from tests.utils.asgi_page import Page, live, live_page, stream, stream_page
+from tests.utils.asgi_page import Page, live, live_page, stream, stream_page, wait_until_only
 from tests.utils.page import Message, answered_in_the_page, spoken, tool_results, user
 
 
@@ -41,9 +41,7 @@ async def test_live_model_stops_when_the_page_goes_away(
         end(page)
 
     # then
-    async with asyncio.timeout(1):
-        while asyncio.all_tasks() != before:
-            await asyncio.sleep(0)
+    await wait_until_only(before)
 
 
 async def kept_for_connections() -> list[set[str]]:
