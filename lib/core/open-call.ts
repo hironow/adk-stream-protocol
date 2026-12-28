@@ -22,16 +22,12 @@ export function endOfOpenCall(part: {
   return endAfter("The mode was switched", part);
 }
 
-/**
- * The user stops the answer. In BIDI mode the session ends with the connection; the other backends
- * keep the chat, and can still take an approval.
- */
+/** The user stops the answer. */
 export function endOfStoppedCall(
   part: { type: string; state?: string },
   mode: string,
 ): CallEnd | null {
-  if (part.state === "approval-requested" && mode !== "adk-bidi") return null;
-  return endAfter("The answer was stopped", part);
+  return endWithAnswer("The answer was stopped", part, mode);
 }
 
 /** The server closes the BIDI connection, and the session that made the call ends with it. */
@@ -56,6 +52,19 @@ export function isCallOpen(
 
 function isOpen(part: { type: string; state?: string }): boolean {
   return isToolPart(part) && !part.state?.startsWith("output-");
+}
+
+/**
+ * In BIDI mode the session ends with the connection; the other backends keep the chat, and can
+ * still take an approval.
+ */
+function endWithAnswer(
+  event: string,
+  part: { type: string; state?: string },
+  mode: string,
+): CallEnd | null {
+  if (part.state === "approval-requested" && mode !== "adk-bidi") return null;
+  return endAfter(event, part);
 }
 
 function endAfter(
