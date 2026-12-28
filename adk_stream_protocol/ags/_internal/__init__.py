@@ -18,12 +18,13 @@ except ImportError:
 
 # ========== Frontend Tool Registry ==========
 try:
-    from .registry import _REGISTRY, get_delegate, register_delegate
+    from .registry import _REGISTRY, get_delegate, register_delegate, unregister_delegate
 except ImportError:
     from registry import (  # type: ignore[import-not-found, no-redef]
         _REGISTRY,
         get_delegate,
         register_delegate,
+        unregister_delegate,
     )
 
 __all__ = [
@@ -35,4 +36,5 @@ __all__ = [
     # Registry functions
     "get_delegate",
     "register_delegate",
+    "unregister_delegate",
 ]

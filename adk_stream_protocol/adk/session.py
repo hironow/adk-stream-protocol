@@ -41,6 +41,10 @@ class SessionStore:
         """Check if session exists."""
         return session_id in self._sessions
 
+    def remove_session(self, session_id: str) -> None:
+        """Remove session by ID, if it exists."""
+        self._sessions.pop(session_id, None)
+
     def clear_all(self) -> None:
         """Clear all sessions."""
         self._sessions.clear()
@@ -156,6 +160,14 @@ async def has_conversation(session: Any, agent_runner: Any) -> bool:
         config=GetSessionConfig(num_recent_events=1),
     )
     return bool(stored and stored.events)
+
+
+async def forget_session(session: Any, agent_runner: Any) -> None:
+    """Remove a session that no later request can reach, here and in ADK."""
+    _session_store.remove_session(session.id)
+    await agent_runner.session_service.delete_session(
+        app_name=session.app_name, user_id=session.user_id, session_id=session.id
+    )
 
 
 def clear_sessions() -> None:

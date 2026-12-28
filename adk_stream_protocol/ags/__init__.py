@@ -11,7 +11,7 @@ For adk web debugging:
 """
 
 # Internal utilities (Result types, Frontend tool registry)
-from ._internal import Error, Ok, Result, get_delegate, register_delegate
+from ._internal import Error, Ok, Result, get_delegate, register_delegate, unregister_delegate
 from .runner import (
     BIDI_CONFIRMATION_TOOLS,
     BIDI_MODEL,
@@ -60,4 +60,5 @@ __all__ = [
     "sse_agent",
     "sse_agent_runner",
     "sse_app",
+    "unregister_delegate",
 ]

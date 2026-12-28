@@ -11,6 +11,8 @@ import pytest
 from google.adk.models import LlmRequest
 
 import server
+from adk_stream_protocol.adk import _session_store
+from adk_stream_protocol.ags._internal import _REGISTRY
 from fake.gemini import FakeGemini
 from tests.utils.page import Message, answered_in_the_page, spoken, tool_results, user
 
@@ -120,6 +122,32 @@ async def test_live_model_stops_when_the_page_goes_away(
     async with asyncio.timeout(1):
         while asyncio.all_tasks() != before:
             await asyncio.sleep(0)
+
+
+async def kept_for_connections() -> list[set[str]]:
+    """The IDs of the sessions that the server still knows, in each of its three stores."""
+    stored = await server.bidi_agent_runner.session_service.list_sessions(app_name="agents")
+    return [
+        {session.id for session in stored.sessions},
+        set(_session_store._sessions),
+        set(_REGISTRY),
+    ]
+
+
+async def test_the_server_forgets_the_session_of_a_closed_connection() -> None:
+    # given
+    page = live_page(SLOWLY)
+    before = await kept_for_connections()
+
+    # when
+    async with live(page):
+        await page.read_until("text-delta")
+        during = await kept_for_connections()
+        page.leave()
+
+    # then
+    assert [len(now - then) for now, then in zip(during, before, strict=True)] == [1, 1, 1]
+    assert await kept_for_connections() == before
 
 
 @pytest.fixture

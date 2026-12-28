@@ -17,7 +17,7 @@ Pattern:
 Lifecycle:
     - Register: When HTTP request starts (/stream endpoint)
     - Lookup: When tool executes (get_location, change_bgm)
-    - Cleanup: After session ends or timeout (not yet implemented)
+    - Unregister: When the WebSocket of the session is closed (/live endpoint)
 """
 
 from typing import TYPE_CHECKING
@@ -44,6 +44,11 @@ def register_delegate(session_id: str, delegate: FrontendToolDelegate) -> None:
     """
     _REGISTRY[session_id] = delegate
     logger.info(f"[FrontendToolRegistry] Registered delegate for session_id: {session_id}")
+
+
+def unregister_delegate(session_id: str) -> None:
+    """Forget the delegate of a session that no tool uses any more."""
+    _REGISTRY.pop(session_id, None)
 
 
 def get_delegate(session_id: str) -> FrontendToolDelegate | None:

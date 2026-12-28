@@ -10,6 +10,7 @@ Components:
 - SessionStore: Central session storage class
 - get_or_create_session: Session factory with connection-based isolation
 - has_conversation: Whether a session already holds a conversation
+- forget_session: End of a session that belongs to one connection
 - clear_sessions: Session cleanup for testing
 """
 
@@ -17,6 +18,7 @@ from .session import (
     SessionStore,
     _session_store,
     clear_sessions,
+    forget_session,
     get_or_create_session,
     has_conversation,
 )
@@ -29,6 +31,7 @@ __all__ = [
     # Internal state (for testing)
     "_session_store",
     "clear_sessions",
+    "forget_session",
     "get_or_create_session",
     "has_conversation",
 ]

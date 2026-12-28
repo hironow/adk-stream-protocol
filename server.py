@@ -65,11 +65,13 @@ from adk_stream_protocol import (  # noqa: E402
     register_delegate,
     sse_agent,
     sse_agent_runner,
+    unregister_delegate,
 )
 
 # Private imports (internal implementation details)
 from adk_stream_protocol.adk.session import (  # noqa: E402
     clear_sessions,
+    forget_session,
     get_or_create_session,
     has_conversation,
 )
@@ -743,6 +745,9 @@ async def live_chat(websocket: WebSocket):  # noqa: C901, PLR0915
         for task in tasks:
             task.cancel()
         await asyncio.wait(tasks)
+        # The next connection gets a session of its own
+        unregister_delegate(session.id)
+        await forget_session(session, bidi_agent_runner)
 
 
 if __name__ == "__main__":
