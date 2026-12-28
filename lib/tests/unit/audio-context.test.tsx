@@ -328,6 +328,102 @@ describe("AudioProvider", () => {
       expect(mockWorkletNode.port.postMessage).toHaveBeenCalled();
     });
 
+    describe("before the music has loaded", () => {
+      const chunk = {
+        content: "AQIDBA==",
+        sampleRate: 24000,
+        channels: 1,
+        bitDepth: 16,
+      };
+      const sentToPlayer = () =>
+        (global.AudioWorkletNode as any).mock.results[0].value.port.postMessage;
+
+      /** Renders the provider while the download of the music goes on. */
+      async function renderWhileLoading() {
+        const download = vi
+          .spyOn(global, "fetch")
+          .mockReturnValue(new Promise(() => {}));
+        const { result } = renderHook(() => useAudio(), {
+          wrapper: AudioProvider,
+        });
+        await waitFor(() => {
+          expect(download).toHaveBeenCalled();
+        });
+        return result;
+      }
+
+      it("plays the voice", async () => {
+        // given
+        const result = await renderWhileLoading();
+
+        // when
+        act(() => result.current.voiceChannel.sendChunk(chunk));
+
+        // then
+        expect(sentToPlayer()).toHaveBeenCalledOnce();
+        expect(result.current.voiceChannel.chunkCount).toBe(1);
+      });
+
+      it("goes on loading the music after a broken chunk", async () => {
+        // given
+        const result = await renderWhileLoading();
+        vi.mocked(global.atob).mockImplementation(() => {
+          throw new Error("broken chunk");
+        });
+
+        // when
+        act(() => result.current.voiceChannel.sendChunk(chunk));
+
+        // then
+        expect(result.current.error).toContain("broken chunk");
+        expect(result.current.bgmChannel.state).toBe("loading");
+      });
+
+      it("plays the voice also when the music cannot load", async () => {
+        // given
+        vi.spyOn(global, "fetch").mockRejectedValue(new Error("offline"));
+        const { result } = renderHook(() => useAudio(), {
+          wrapper: AudioProvider,
+        });
+        await waitFor(() => {
+          expect(result.current.bgmChannel.state).toBe("failed");
+        });
+
+        // when
+        act(() => result.current.voiceChannel.sendChunk(chunk));
+
+        // then
+        expect(sentToPlayer()).toHaveBeenCalledOnce();
+      });
+    });
+
+    it("leaves the music ready after a broken chunk", async () => {
+      // given
+      const { result } = renderHook(() => useAudio(), {
+        wrapper: AudioProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.bgmChannel.state).toBe("ready");
+      });
+      vi.mocked(global.atob).mockImplementation(() => {
+        throw new Error("broken chunk");
+      });
+
+      // when
+      act(() =>
+        result.current.voiceChannel.sendChunk({
+          content: "AQIDBA==",
+          sampleRate: 24000,
+          channels: 1,
+          bitDepth: 16,
+        }),
+      );
+
+      // then
+      expect(result.current.error).toContain("broken chunk");
+      expect(result.current.bgmChannel.state).toBe("ready");
+    });
+
     it("should increment chunkCount for each chunk sent", async () => {
       const { result } = renderHook(() => useAudio(), {
         wrapper: ({ children }: { children: ReactNode }) => (

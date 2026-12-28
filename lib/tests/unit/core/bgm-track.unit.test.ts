@@ -1,11 +1,7 @@
 /** What a request for a track means for the music that plays. */
 
 import { describe, expect, it } from "vitest";
-import {
-  decideBgmState,
-  decideBgmTrack,
-  MUSIC_NOT_LOADED,
-} from "@/lib/core/bgm-track";
+import { decideBgmTrack, MUSIC_NOT_LOADED } from "@/lib/core/bgm-track";
 
 describe("decideBgmTrack", () => {
   it.each([
@@ -37,17 +33,5 @@ describe("decideBgmTrack", () => {
       accepted: false,
       error: MUSIC_NOT_LOADED,
     });
-  });
-});
-
-describe("decideBgmState", () => {
-  it.each([
-    [{ isReady: false, error: null }, "loading"],
-    [{ isReady: true, error: null }, "ready"],
-    [{ isReady: false, error: "404" }, "failed"],
-    // The voice can fail later, and the music plays on
-    [{ isReady: true, error: "broken voice" }, "ready"],
-  ])("%o: %s", (audio, expected) => {
-    expect(decideBgmState(audio)).toBe(expected);
   });
 });

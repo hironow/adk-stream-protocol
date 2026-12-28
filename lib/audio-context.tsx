@@ -32,7 +32,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { type BgmState, decideBgmState } from "@/lib/core/bgm-track";
+import type { BgmState } from "@/lib/core/bgm-track";
 import { decideBgmVolumes } from "@/lib/core/bgm-volume";
 
 export interface PCMChunk {
@@ -96,6 +96,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
   const [error, setError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [chunkCount, setChunkCount] = useState(0);
+  const [bgmState, setBgmState] = useState<BgmState>("loading");
   const [currentBgmTrack, setCurrentBgmTrack] = useState(0);
   const [lastCompletion, setLastCompletion] = useState<AudioMetadata | null>(
     null,
@@ -182,6 +183,9 @@ export function AudioProvider({ children }: AudioProviderProps) {
         // Connect to audio destination (speakers)
         audioWorkletNode.connect(audioContext.destination);
 
+        // The voice does not wait for the music, which is large and can fail to load
+        audioWorkletNodeRef.current = audioWorkletNode;
+
         // Load both BGM tracks
         // console.log("[AudioContext] Loading BGM tracks...");
         const [response1, response2] = await Promise.all([
@@ -237,12 +241,12 @@ export function AudioProvider({ children }: AudioProviderProps) {
         bgmSource2.start(0);
 
         if (mounted) {
-          audioWorkletNodeRef.current = audioWorkletNode;
           bgmSource1Ref.current = bgmSource1;
           bgmGain1Ref.current = bgmGain1;
           bgmSource2Ref.current = bgmSource2;
           bgmGain2Ref.current = bgmGain2;
           setIsReady(true);
+          setBgmState("ready");
 
           // Check if AudioContext is suspended (browser autoplay policy)
           if (audioContext.state === "suspended") {
@@ -255,6 +259,7 @@ export function AudioProvider({ children }: AudioProviderProps) {
       } catch (err) {
         console.error("[AudioContext] Failed to initialize AudioWorklet:", err);
         if (mounted) {
+          setBgmState("failed");
           setError(
             `Failed to initialize audio: ${err instanceof Error ? err.message : String(err)}`,
           );
@@ -386,7 +391,6 @@ export function AudioProvider({ children }: AudioProviderProps) {
   }, []); // Empty deps - uses only ref and setState
 
   // BGM channel methods
-  const bgmState = decideBgmState({ isReady, error });
   const switchTrack = useCallback(
     (track: number) => {
       setCurrentBgmTrack(track);
