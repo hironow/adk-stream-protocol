@@ -10,7 +10,7 @@ import {
   buildUseChatOptions,
 } from "@/lib/build-use-chat-options";
 import { isRateLimitError } from "@/lib/core/error-utils";
-import { endOfOpenCall } from "@/lib/core/open-call";
+import { endOfOpenCall, endOfStoppedCall } from "@/lib/core/open-call";
 import { failedOnPage } from "@/lib/core/page-failure";
 import { PICTURE_TYPES, pictureError } from "@/lib/core/picture";
 import { decideToolStart } from "@/lib/core/tool-start";
@@ -89,6 +89,8 @@ export function Chat({
     error,
     addToolApprovalResponse,
     addToolOutput,
+    stop,
+    setMessages,
   } = useChat({
     ...useChatOptions,
     // Called only while an answer streams in, not for the calls of an older chat
@@ -182,9 +184,6 @@ export function Chat({
     onStreamingChange?.(isStreaming);
   }, [status, onStreamingChange]);
 
-  // Keep transport reference for imperative control
-  const transportRef = useRef(transport);
-
   const isLoading = status === "submitted" || status === "streaming";
 
   // The voice can go on after the answer has ended
@@ -194,12 +193,19 @@ export function Chat({
   // An answer that still streams in goes on without the chat.
   useEffect(() => () => transport?.silence(), [transport]);
 
-  // ESC key interruption support
+  // ESC stops the answer and its voice. When only the voice is left, the connection stays open:
+  // a call can still wait for an approval on it.
   useEffect(() => {
+    const stopAnswer = async () => {
+      await stop();
+      setMessages((stopped) =>
+        withChangedParts(stopped, (part) => endOfStoppedCall(part, mode)),
+      );
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && (isLoading || hasVoice)) {
-        console.log("[Chat] ESC pressed - interrupting AI response");
-        transportRef.current?.interrupt("user_abort");
+        transport?.silence();
+        if (isLoading) stopAnswer();
         setInterrupted(true);
         // Reset interrupted state after 2 seconds
         setTimeout(() => setInterrupted(false), 2000);
@@ -208,7 +214,7 @@ export function Chat({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isLoading, hasVoice]);
+  }, [isLoading, hasVoice, transport, stop, setMessages, mode]);
 
   // Show audio completion notification when audio completes
   useEffect(() => {

@@ -1,7 +1,7 @@
 /** What becomes of a tool call when the page takes the conversation to another chat. */
 
 import { describe, expect, it } from "vitest";
-import { endOfOpenCall } from "@/lib/core/open-call";
+import { endOfOpenCall, endOfStoppedCall } from "@/lib/core/open-call";
 
 describe("endOfOpenCall", () => {
   const ended = (errorText: string) => ({
@@ -43,5 +43,48 @@ describe("endOfOpenCall", () => {
     { type: "file" },
   ])("leaves a part that is no call as it is: $type", (part) => {
     expect(endOfOpenCall(part)).toBeNull();
+  });
+});
+
+describe("endOfStoppedCall", () => {
+  const PAYMENT = "tool-process_payment";
+
+  it("ends a call that waits for approval when its session is gone (BIDI)", () => {
+    const call = { type: PAYMENT, state: "approval-requested" };
+    expect(endOfStoppedCall(call, "adk-bidi")).toEqual({
+      state: "output-error",
+      errorText:
+        "The answer was stopped before you approved this, so it did not run. Ask again if you still need it.",
+      approval: undefined,
+    });
+  });
+
+  it.each([
+    "adk-sse",
+    "gemini",
+  ])("keeps a call that waits for approval in %s", (mode) => {
+    const call = { type: PAYMENT, state: "approval-requested" };
+    expect(endOfStoppedCall(call, mode)).toBeNull();
+  });
+
+  it.each([
+    "adk-bidi",
+    "adk-sse",
+    "gemini",
+  ])("ends a call without a result in %s, but does not claim that it had no effect", (mode) => {
+    const call = { type: PAYMENT, state: "input-available" };
+    expect(endOfStoppedCall(call, mode)).toEqual({
+      state: "output-error",
+      errorText:
+        "The answer was stopped before a result came. The tool may have run, so check before you ask again.",
+      approval: undefined,
+    });
+  });
+
+  it("leaves a call with a result, and a text, as they are", () => {
+    const result = { type: PAYMENT, state: "output-available" };
+    expect(endOfStoppedCall(result, "adk-bidi")).toBeNull();
+    const text = { type: "text", state: "streaming" };
+    expect(endOfStoppedCall(text, "adk-bidi")).toBeNull();
   });
 });
