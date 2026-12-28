@@ -13,6 +13,7 @@
  */
 
 import { eventsForNextStream, type HeldEvent } from "../core/held-events";
+import { decideVoice, type UserStep } from "../core/voice";
 import type { UIMessageChunkFromAISDKv6 } from "../utils";
 
 /**
@@ -103,6 +104,8 @@ export class EventReceiver {
   private audioChunkIndex = 0;
   private pcmBuffer: Int16Array[] = [];
   private pcmFormat: PCMFormat | null = null;
+  /** What still comes of the voice is recorded, but not played */
+  private isSilent = false;
 
   constructor(private config: EventReceiverConfig) {}
 
@@ -174,6 +177,15 @@ export class EventReceiver {
     this.resetStream();
     if (isNewMessage) this.earlierCalls = new Set(this.calls);
     for (const { data } of events) this.handleMessage(data, controller);
+  }
+
+  /**
+   * Let the voice follow what the user does
+   */
+  public followUser(step: UserStep): void {
+    const { endsNow, isSilent } = decideVoice(step, this.isSilent);
+    if (endsNow) this.config.audioContext?.voiceChannel.reset();
+    this.isSilent = isSilent;
   }
 
   /**
@@ -399,11 +411,6 @@ export class EventReceiver {
 
     this.doneReceived = true;
 
-    // Reset AudioContext for next turn (BIDI mode)
-    if (this.config.audioContext) {
-      this.config.audioContext.voiceChannel.reset();
-    }
-
     // Close controller (may already be closed in some edge cases)
     try {
       controller.close();
@@ -497,7 +504,7 @@ export class EventReceiver {
       );
 
       // Pipeline 1: Real-time playback via AudioWorklet
-      if (this.config.audioContext) {
+      if (this.config.audioContext && !this.isSilent) {
         this.config.audioContext.voiceChannel.playPCM(pcmData);
       }
 

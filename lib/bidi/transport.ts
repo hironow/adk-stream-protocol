@@ -187,7 +187,15 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
    *   - Timeout or error conditions
    */
   public interrupt(reason?: "user_abort" | "timeout" | "error"): void {
+    this.silence();
     this.eventSender.interrupt(reason);
+  }
+
+  /**
+   * PUBLIC API: End the voice of the answer, also of what still comes
+   */
+  public silence(): void {
+    this.eventReceiver.followUser("stops-answer");
   }
 
   /**
@@ -314,6 +322,12 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
 
     const { url, timeout } = this.config;
 
+    // The AI SDK sends the assistant's message again when it has the user's verdict
+    const isNewMessage = options.messages.at(-1)?.role === "user";
+    this.eventReceiver.followUser(
+      isNewMessage ? "sends-message" : "gives-verdict",
+    );
+
     return new ReadableStream<UIMessageChunkFromAISDKv6>({
       start: async (controller) => {
         try {
@@ -429,8 +443,6 @@ export class WebSocketChatTransport implements ChatTransportFromAISDKv6 {
               // Save new controller reference (P4-T10)
               this.currentController = controller;
 
-              // The AI SDK sends the assistant's message again when it has the user's verdict
-              const isNewMessage = options.messages.at(-1)?.role === "user";
               this.eventReceiver.startNextStream(controller, isNewMessage);
             } else {
               // BIDI Blocking Mode: Stream still active (no [DONE] yet)

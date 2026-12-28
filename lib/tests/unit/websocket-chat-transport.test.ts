@@ -969,11 +969,124 @@ describe("WebSocketChatTransport", () => {
     });
   });
 
+  describe("Voice of an answer", () => {
+    const DONE = { type: "sse", data: "data: [DONE]\n\n" };
+    const CHUNK = { type: "data-pcm", data: { content: btoa("sound!") } };
+
+    /** A transport whose first message is sent, and what its page does with the voice. */
+    async function startAnswer() {
+      const voice = { reset: vi.fn(), sendChunk: vi.fn() };
+      const { transport, ws } = await initializeTransport({
+        url: "ws://localhost:8000/live",
+        audioContext: { voiceChannel: voice } as any,
+      });
+      voice.reset.mockClear();
+      const send = (role: "user" | "assistant") =>
+        transport.sendMessages({
+          trigger: "submit-message",
+          chatId: "chat-1",
+          messageId: undefined,
+          messages: [{ id: "msg-2", role, parts: [] }],
+          abortSignal: undefined,
+        });
+      return { transport, ws, voice, send };
+    }
+
+    function askForApproval(ws: MockWebSocket) {
+      ws.simulateMessage({
+        type: "tool-approval-request",
+        toolCallId: "call-1",
+        approvalId: "approval-1",
+      });
+      ws.simulateMessage({ type: "finish-step" });
+    }
+
+    it("goes on after the answer has ended", async () => {
+      // given
+      const { ws, voice } = await startAnswer();
+      ws.simulateMessage(CHUNK);
+
+      // when
+      ws.simulateMessage(DONE);
+
+      // then
+      expect(voice.sendChunk).toHaveBeenCalledTimes(1);
+      expect(voice.reset).not.toHaveBeenCalled();
+    });
+
+    it("ends when the user sends the next message", async () => {
+      // given
+      const { ws, voice, send } = await startAnswer();
+      ws.simulateMessage(CHUNK);
+      ws.simulateMessage(DONE);
+      voice.reset.mockClear();
+
+      // when
+      await send("user");
+
+      // then
+      expect(voice.reset).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes on when the user approves a call of the answer", async () => {
+      // given
+      const { ws, voice, send } = await startAnswer();
+      ws.simulateMessage(CHUNK);
+      askForApproval(ws);
+
+      // when
+      await send("assistant");
+      ws.simulateMessage(CHUNK);
+
+      // then
+      expect(voice.reset).not.toHaveBeenCalled();
+      expect(voice.sendChunk).toHaveBeenCalledTimes(2);
+    });
+
+    it("ends at an interrupt, and the rest of the answer is recorded but silent", async () => {
+      // given
+      const { transport, ws, voice } = await startAnswer();
+      ws.simulateMessage(CHUNK);
+
+      // when
+      transport.interrupt("user_abort");
+      ws.simulateMessage(CHUNK);
+
+      // then
+      expect(voice.reset).toHaveBeenCalledTimes(1);
+      expect(voice.sendChunk).toHaveBeenCalledTimes(1);
+      expect((transport as any).eventReceiver.getPcmBuffer()).toHaveLength(2);
+    });
+
+    it("stays silent after an interrupt until the user sends the next message", async () => {
+      // given
+      const { transport, ws, voice, send } = await startAnswer();
+      transport.interrupt("user_abort");
+
+      // when: the interrupted answer goes on after an approval
+      askForApproval(ws);
+      await send("assistant");
+      ws.simulateMessage(CHUNK);
+      ws.simulateMessage(DONE);
+
+      // then
+      expect(voice.sendChunk).not.toHaveBeenCalled();
+
+      // when
+      await send("user");
+      ws.simulateMessage(CHUNK);
+
+      // then
+      expect(voice.sendChunk).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("Audio Streaming (data-pcm)", () => {
     it("should process data-pcm events when audioContext is provided", async () => {
       // Given: Transport with audioContext
       const mockAudioContext = {
         voiceChannel: {
+          reset: vi.fn(),
           sendChunk: vi.fn(),
           onComplete: vi.fn(),
         },
@@ -1026,6 +1139,7 @@ describe("WebSocketChatTransport", () => {
       // Given: Transport with audioContext
       const mockAudioContext = {
         voiceChannel: {
+          reset: vi.fn(),
           sendChunk: vi.fn(),
         },
       };
@@ -1087,6 +1201,7 @@ describe("WebSocketChatTransport", () => {
       // Given: Transport with audioContext
       const mockAudioContext = {
         voiceChannel: {
+          reset: vi.fn(),
           sendChunk: vi.fn(),
         },
       };

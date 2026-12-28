@@ -187,10 +187,17 @@ export function Chat({
 
   const isLoading = status === "submitted" || status === "streaming";
 
+  // The voice can go on after the answer has ended
+  const hasVoice = audioContext.voiceChannel.chunkCount > 0;
+
+  // The voice ends with its chat: at a change of the mode, and when the history is cleared.
+  // An answer that still streams in goes on without the chat.
+  useEffect(() => () => transport?.silence(), [transport]);
+
   // ESC key interruption support
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isLoading) {
+      if (e.key === "Escape" && (isLoading || hasVoice)) {
         console.log("[Chat] ESC pressed - interrupting AI response");
         transportRef.current?.interrupt("user_abort");
         setInterrupted(true);
@@ -201,7 +208,7 @@ export function Chat({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isLoading]);
+  }, [isLoading, hasVoice]);
 
   // Show audio completion notification when audio completes
   useEffect(() => {

@@ -36,6 +36,7 @@ vi.mock("@/lib/build-use-chat-options", () => ({
     },
     transport: {
       interrupt: vi.fn(),
+      silence: vi.fn(),
       startRecording: vi.fn(),
       stopRecording: vi.fn(),
     },

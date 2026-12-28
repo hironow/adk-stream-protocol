@@ -246,7 +246,7 @@ describe("WebSocket [DONE] Stream Lifecycle Tests", () => {
      * - currentController set to null only once
      * - audioChunkIndex reset only once
      * - pcmBuffer cleared only once
-     * - AudioContext.reset() called exactly once ✅
+     * - Each later [DONE] is ignored with a warning ✅
      *
      * Implementation (Session 7):
      *     - Added `doneReceived` flag to WebSocketChatTransport
@@ -299,6 +299,9 @@ describe("WebSocket [DONE] Stream Lifecycle Tests", () => {
     // Wait for connection
     await new Promise((resolve) => setTimeout(resolve, 10));
 
+    mockAudioContext.voiceChannel.reset.mockClear(); // The new message has reset it
+    const warn = vi.spyOn(console, "warn");
+
     // Send FIRST [DONE] marker
     mockWs.simulateMessage("data: [DONE]\n\n");
 
@@ -318,9 +321,12 @@ describe("WebSocket [DONE] Stream Lifecycle Tests", () => {
       // Ignore errors
     }
 
-    // then: AudioContext.reset() should be called exactly once
-    // Multiple [DONE] should not trigger multiple resets
-
-    expect(mockAudioContext.voiceChannel.reset).toHaveBeenCalledTimes(1);
+    // then: Only the first [DONE] ends the answer, and its voice goes on
+    const ignored = warn.mock.calls.filter(([text]) =>
+      String(text).includes("Multiple [DONE] markers"),
+    );
+    expect(ignored).toHaveLength(2);
+    expect(mockAudioContext.voiceChannel.reset).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
