@@ -67,6 +67,33 @@ test.describe("Tool Execution UI (Core)", () => {
     );
   });
 
+  for (const [verdict, state] of [
+    ["Approve", "Completed"],
+    ["Deny", "Failed"],
+  ] as const) {
+    test(`should take "${verdict}" although a later tool has failed`, async ({
+      page,
+    }) => {
+      // Given: A payment waits for the approval, and the page has no track 9
+      await selectBackendMode(page, "adk-sse");
+      await sendTextMessage(page, "Please send $50 to John and play track 9");
+      await expect(toolNames(page)).toHaveText([
+        "process_payment",
+        "change_bgm",
+      ]);
+      await expect(toolStates(page)).toHaveText([
+        "Approval Required",
+        "Failed",
+      ]);
+
+      // When
+      await button(page, verdict).click();
+
+      // Then
+      await expect(toolStates(page)).toHaveText([state, "Failed"]);
+    });
+  }
+
   test("should display tool execution result inline", async ({ page }) => {
     // Given
     await selectBackendMode(page, "adk-bidi");

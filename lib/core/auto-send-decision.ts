@@ -116,10 +116,15 @@ export function decideAutoSend({
     .filter((key) => key.startsWith(keyPrefix))
     .flatMap((key) => key.slice(keyPrefix.length).split(","));
   const allSent = respondedIds.every((id) => sentIds.includes(id));
-  /** The last approval and what the backend sent after it; everything when there is none */
-  const reaction = parts.slice(
-    Math.max(0, parts.lastIndexOf(responded[responded.length - 1])),
-  );
+  /**
+   * The last approval and what the backend sent after it; everything when there is none. A verdict
+   * that has not gone out has no reaction yet: what stands after it was there before.
+   */
+  const reaction = allSent
+    ? parts.slice(
+        Math.max(0, parts.lastIndexOf(responded[responded.length - 1])),
+      )
+    : [];
 
   if (answered && !approvalActive) {
     return wait(

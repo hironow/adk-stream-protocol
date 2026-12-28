@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { clearSentApprovalStates } from "../../send-automatically-when";
 import {
   buildUseChatOptions,
   type ChatTransportFromAISDKv6,
@@ -142,86 +143,63 @@ describe("lib/sse Public API", () => {
         ] as any,
         expected: false, // Phase 1: Don't send yet, wait for user response
       },
-      {
-        name: "returns false when confirmation completed but other tool also completed (backend responded)",
-        messages: [
-          {
-            id: "1",
-            role: "assistant",
-            content: "Here are the search results",
-            parts: [
-              {
-                type: "tool-adk_request_confirmation",
-                state: "approval-responded",
-                toolCallId: "call-1",
-                input: {
-                  originalFunctionCall: {
-                    id: "orig-1",
-                    name: "search",
-                    args: {},
-                  },
-                },
-                approval: {
-                  id: "call-1",
-                  approved: true,
-                },
-              },
-              {
-                type: "tool-search",
-                state: "output-available",
-                toolCallId: "orig-1",
-                output: { result: "data" },
-              },
-              {
-                type: "text",
-                text: "Here are the search results",
-              },
-            ],
-          },
-        ] as any,
-        expected: false,
-      },
-      {
-        name: "returns false when other tool has error state",
-        messages: [
-          {
-            id: "1",
-            role: "assistant",
-            content: "",
-            parts: [
-              {
-                type: "tool-adk_request_confirmation",
-                state: "approval-responded",
-                toolCallId: "call-1",
-                input: {
-                  originalFunctionCall: {
-                    id: "orig-1",
-                    name: "search",
-                    args: {},
-                  },
-                },
-                approval: {
-                  id: "call-1",
-                  approved: true,
-                },
-              },
-              {
-                type: "tool-search",
-                state: "output-error",
-                toolCallId: "orig-1",
-                error: "Failed",
-              },
-            ],
-          },
-        ] as any,
-        expected: false,
-      },
     ])("$name", ({ messages, expected }) => {
       // when
       const result = sendAutomaticallyWhen({ messages });
 
       // then
       expect(result).toBe(expected);
+    });
+
+    it.each([
+      [
+        "a result and a text",
+        [
+          {
+            type: "tool-search",
+            state: "output-available",
+            toolCallId: "orig-1",
+            output: { result: "data" },
+          },
+          { type: "text", text: "Here are the search results" },
+        ],
+      ],
+      [
+        "an error",
+        [
+          {
+            type: "tool-search",
+            state: "output-error",
+            toolCallId: "orig-1",
+            error: "Failed",
+          },
+        ],
+      ],
+    ])("sends an approval once when the backend answers with %s", (_case, answer) => {
+      // given
+      clearSentApprovalStates();
+      const confirmation = {
+        type: "tool-adk_request_confirmation",
+        state: "approval-responded",
+        toolCallId: "call-1",
+        input: {
+          originalFunctionCall: { id: "orig-1", name: "search", args: {} },
+        },
+        approval: { id: "call-1", approved: true },
+      };
+      const withParts = (parts: object[]) =>
+        [{ id: "1", role: "assistant", content: "", parts }] as any;
+      expect(
+        sendAutomaticallyWhen({ messages: withParts([confirmation]) }),
+      ).toBe(true);
+
+      // when
+      const result = sendAutomaticallyWhen({
+        messages: withParts([confirmation, ...answer]),
+      });
+
+      // then
+      expect(result).toBe(false);
     });
 
     it("returns false on error to prevent infinite loops", () => {

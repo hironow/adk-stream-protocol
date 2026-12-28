@@ -133,8 +133,12 @@ describe("decideAutoSend", () => {
       ).toBe(true);
     });
 
-    it("sends again when a tool result came after the approval", () => {
-      const parts = [finished("a"), approved("b")];
+    it.each([
+      ["nothing", []],
+      ["a failed tool", [failed("c")]],
+      ["a text", [text]],
+    ])("sends again for a new tool result, with %s before the approval", (_case, older) => {
+      const parts = [...older, finished("a"), approved("b")];
       expect(decide(parts, { sentApprovals: ["bidi:u1:b"] })).toMatchObject({
         send: true,
         reason: "approvals-complete",
@@ -153,6 +157,38 @@ describe("decideAutoSend", () => {
         reason: "approvals-complete",
       });
       expect(decision.remember).toContain("bidi:u1:b");
+    });
+
+    it.each([
+      ["a later tool failed", approved("a"), [failed("b")]],
+      ["a later tool failed, and it is denied", denied("a"), [failed("b")]],
+      [
+        "a later tool has its result, and the model spoke",
+        approved("a"),
+        [finished("b"), text],
+      ],
+    ])("sends a verdict once when %s", (_case, verdict, later) => {
+      const parts = [verdict, ...later];
+      const { send, reason, remember } = decide(parts);
+      expect({ send, reason }).toEqual({
+        send: true,
+        reason: "approvals-complete",
+      });
+      expect(remember).toContain("bidi:u1:a");
+      expect(decide(parts, { sentApprovals: remember }).send).toBe(false);
+    });
+
+    it("sends the second verdict when a tool failed after the first went out", () => {
+      const parts = [approved("a"), approved("b"), failed("c")];
+      expect(decide(parts, { sentApprovals: ["bidi:u1:a"] })).toMatchObject({
+        send: true,
+        remember: ["bidi:u1:a,b"],
+      });
+    });
+
+    it("waits for the other approval although a later tool has failed", () => {
+      const parts = [approved("a"), requested("b"), failed("c")];
+      expect(decide(parts).reason).toBe("waiting-for-approval");
     });
 
     it("does not send an approval again that went out with another one", () => {
@@ -381,11 +417,13 @@ describe("decideAutoSend", () => {
     it.each([
       failed("b"),
       tool("b", "input-available", { error: "x" }),
-    ])("waits when a tool failed after the approval", (later) => {
-      expect(decide([approved("a"), later])).toMatchObject({
+    ])("waits when a tool failed after the verdict went out", (later) => {
+      const parts = [approved("a"), finished("c"), later];
+      expect(decide(parts, { sentApprovals: ["bidi:u1:a"] })).toEqual({
         send: false,
         reason: "tool-failed",
         remember: [],
+        forget: [],
       });
     });
   });

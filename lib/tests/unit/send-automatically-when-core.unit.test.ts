@@ -251,26 +251,29 @@ describe("sendAutomaticallyWhenCore", () => {
       expect(result).toBe(false);
     });
 
-    it("returns false when tool has error field", () => {
-      const messages = [
-        {
-          id: "msg-1",
-          role: "assistant",
-          parts: [
-            {
-              type: "tool-payment",
-              toolCallId: "call-1",
-              input: { amount: 100 },
-              state: "approval-responded",
-              approval: { id: "approval-1", approved: true },
-              error: "Network error",
-            },
-          ],
-        },
-      ] as any;
+    it("does not send again when the approved tool has an error", () => {
+      const withTool = (extra: object) =>
+        [
+          {
+            id: "msg-1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-payment",
+                toolCallId: "call-1",
+                input: { amount: 100 },
+                state: "approval-responded",
+                approval: { id: "approval-1", approved: true },
+                ...extra,
+              },
+            ],
+          },
+        ] as any;
+      const send = (extra: object) =>
+        sendAutomaticallyWhenCore({ messages: withTool(extra) }, mockLog);
 
-      const result = sendAutomaticallyWhenCore({ messages }, mockLog);
-      expect(result).toBe(false);
+      expect(send({})).toBe(true);
+      expect(send({ error: "Network error" })).toBe(false);
     });
   });
 
