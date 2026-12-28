@@ -111,6 +111,11 @@ export function decideAutoSend({
   const outputKeys = [...finished, ...located].map(outputKey);
   const answered = parts.some((part) => part.type === "text");
   const approvalActive = responded.length > 0 || undecided;
+  const respondedIds = responded.map(callKey).sort();
+  const sentIds = sentApprovals
+    .filter((key) => key.startsWith(keyPrefix))
+    .flatMap((key) => key.slice(keyPrefix.length).split(","));
+  const allSent = respondedIds.every((id) => sentIds.includes(id));
   /** The last approval and what the backend sent after it; everything when there is none */
   const reaction = parts.slice(
     Math.max(0, parts.lastIndexOf(responded[responded.length - 1])),
@@ -127,8 +132,8 @@ export function decideAutoSend({
     if (reaction.some((part) => part.type === "text")) return wait("answered");
     if (!approvalActive) return send("frontend-output", outputKeys);
 
-    const respondedIds = responded.map((tool) => tool.toolCallId);
-    if (finished.some((tool) => respondedIds.includes(tool.toolCallId))) {
+    const respondedCalls = responded.map((tool) => tool.toolCallId);
+    if (finished.some((tool) => respondedCalls.includes(tool.toolCallId))) {
       return send("frontend-output", outputKeys);
     }
   }
@@ -144,19 +149,10 @@ export function decideAutoSend({
   if (outputMissing) return wait("waiting-for-frontend-output");
   if (undecided) return wait("waiting-for-approval");
 
-  const respondedIds = responded.map(callKey).sort();
-  const approvalKey = `${keyPrefix}${respondedIds.join(",")}`;
-  const sentIds = sentApprovals
-    .filter((key) => key.startsWith(keyPrefix))
-    .flatMap((key) => key.slice(keyPrefix.length).split(","));
-  if (
-    finished.length === 0 &&
-    respondedIds.every((id) => sentIds.includes(id))
-  ) {
-    return wait("already-sent");
-  }
+  if (allSent && finished.length === 0) return wait("already-sent");
   if (reaction.some((part) => part.state === "output-error" || part.error)) {
     return wait("tool-failed");
   }
+  const approvalKey = `${keyPrefix}${respondedIds.join(",")}`;
   return send("approvals-complete", [approvalKey, ...outputKeys]);
 }
